@@ -1,10 +1,36 @@
+
+# Variables de entorno y secretos
 .env
-.venv/
+.env.*
+!.env.example
+
+# Entornos virtuales
 venv/
+.venv/
+env/
+
+# Python
 __pycache__/
 *.py[cod]
+*.pyo
+
+# Testing y cobertura
 .pytest_cache/
-.ruff_cache/
 .coverage
 htmlcov/
+
+# Ruff
+.ruff_cache/
+
+# IDE y sistema operativo
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs
 *.log
+
+# Archivos temporales
+*.tmp
+

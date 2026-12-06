@@ -13,10 +13,10 @@ Basado en Roadmap v3.0 (2.4/2.8), SRS y `AGENTS.md`. Especifica acuerdos y pendi
 ## JWT y dependencias
 JWT protege rutas. Roadmap prevé identidad/rol y expiración; claims, algoritmo, formato bearer y política: **PENDIENTE DE DEFINICIÓN** contra contrato de Michel.
 
-- `get_current_user`: valida token, recupera usuario y verifica que esté activo. Firma/ubicación exactas: verificar contrato; no inventar.
+- `get_current_user`: valida token, recupera usuario y verifica que esté activo. La ubicación e identidad estable de la dependencia, el objeto de usuario que devuelve y cómo reemplazar esa misma dependencia mediante `app.dependency_overrides` deben quedar descritos en el contrato confirmado por Michel. Mientras no estén confirmados: **PENDIENTE DE DEFINICIÓN — confirmar Michel**; no inventar una firma ni tratar una identidad supuesta como aprobada.
 - `require_role(*roles)`: depende del usuario autenticado y restringe roles. Firma estable según Roadmap; no cambiar sin avisar al equipo.
 - Autorización por rol no reemplaza propiedad del recurso. Verificar pertenencia donde se resuelve el recurso; no confiar en IDs enviados por cliente.
-- Auth real llega en H3 (14/12). Antes, `client_as` y dependency overrides permiten probar módulos; no simulan validación JWT real.
+- Auth real llega en H3 (14/12). Antes, fixtures como `client_as(rol, usuario)` pueden reemplazar la dependencia confirmada mediante `app.dependency_overrides` y devolver el objeto de usuario acordado con el rol solicitado. Esto permite probar los roles sin JWT real. La ubicación/identidad y objeto devuelto deben confirmarse por Michel antes de fijar el override; si siguen pendientes, 2.8 no debe tratarlos como una interfaz aprobada.
 
 ## Matriz SRS
 | Rol | Permitido | Límites |
@@ -40,4 +40,4 @@ Usar Pydantic Settings y variables de entorno. Identificadas por AGENTS.md: `SEC
 | Permisos y propiedad de negocio | Dueño de cada endpoint | Verificar rol y pertenencia con pruebas. |
 
 ## Pendiente de definición
-Métodos y cuerpos exactos; claims/algoritmo/expiración; límites y política de rate limiting; códigos de email duplicado/credenciales/inactivo/no encontrado; política de ocultamiento 404; firmas finales y ubicación de dependencias/helper de propiedad. Resolver contra contrato de Michel y SRS antes de cambiar interfaces.
+Métodos y cuerpos exactos; claims/algoritmo/expiración; límites y política de rate limiting; códigos de email duplicado/credenciales/inactivo/no encontrado; política de ocultamiento 404; y, hasta que Michel lo confirme, ubicación/identidad estable de `get_current_user`, objeto que devuelve y uso de `app.dependency_overrides`. No fijar una firma definitiva ni implementar el override contra una identidad supuesta. Resolver contra contrato de Michel y SRS antes de cambiar interfaces.

@@ -1,26 +1,74 @@
 # Contratos entre módulos
 
-Acuerdos conocidos de Roadmap v3.0 (secciones 2.5 y 7), SRS y `AGENTS.md`. No crea rutas, firmas ni reglas. Lo no acordado figura como pendiente.
+Acuerdos conocidos según Roadmap MVP v3.0, SRS, `AGENTS.md` y las guías de tareas corregidas. Este documento registra coordinación entre módulos; no crea rutas, firmas, atributos ni reglas. Lo que aún no fue acordado se marca como **PENDIENTE DE DEFINICIÓN**.
 
 ## Estado real y estructura
-El repositorio contiene `app/main.py`, `app/core/`, `app/db/` y paquetes `app/models/`, `app/schemas/`, `app/routers/`; los últimos son actualmente esqueleto. `app/services/` y pruebas por módulo están previstas, no existen aún. Respetar la estructura y no duplicar responsabilidades.
 
-| Módulo | Responsabilidad y límites | Acuerdo de coordinación |
+El repositorio contiene `app/main.py`, `app/core/`, `app/db/` y los paquetes `app/models/`, `app/schemas/` y `app/routers/`; estos últimos son actualmente esqueleto. `app/services/` y las pruebas por módulo están previstas, pero todavía no existen. Respetar la estructura real y no duplicar responsabilidades.
+
+## Responsables y coordinación
+
+| Módulo o ámbito | Responsable funcional | Coordinación y límites |
 |---|---|---|
-| `app/main.py` | Inicializar FastAPI e incluir routers. | Santiago mantiene esqueleto; cada autor incorpora solo su router mediante PR actualizado con `main`. |
-| `app/models/` | Entidades y relaciones SQLAlchemy. | Santiago implementa, dueños revisan; cambio tras congelamiento se avisa y coordina con migración. |
-| `app/schemas/` | Validar entrada y serializar salida con Pydantic; sin lógica de negocio ni hashes expuestos. | Un archivo por módulo; schemas compartidos solo los cambia su dueño vía PR. |
-| `app/routers/` | HTTP, dependencias y errores; un archivo por módulo. | Dueño del módulo; no editar router ajeno sin avisar. Definir método/ruta/rol/entrada/salida/errores/propiedad con contrato. |
-| `app/services/` | Lógica de negocio; función central de transiciones de Solicitud. | La validación de estado va separada de autorización y propiedad. Carpeta prevista, aún no presente. |
-| `app/core/` | Configuración, seguridad y dependencias transversales. | Michel es dueño de seguridad; firmas `get_current_user` y `require_role` estables según Roadmap. |
-| `app/db/`, `alembic/` | Base, sesiones y migraciones. | Santiago coordina. Una persona genera migraciones sobre `main`; revisar heads; no editar migración compartida. |
+| Categoría y Servicio | Ezequiel | Responsable de sus módulos funcionales; las interfaces compartidas siguen sujetas a los acuerdos del equipo. |
+| Usuario y PerfilProfesional | Constanza | Responsable de sus módulos funcionales; las interfaces compartidas siguen sujetas a los acuerdos del equipo. |
+| Solicitud y Valoración | Magali | Responsable de sus módulos funcionales; las interfaces compartidas siguen sujetas a los acuerdos del equipo. |
+| Autenticación, seguridad y autorización | Michel | Responsable del contrato y del módulo de seguridad. |
+| Integración, infraestructura y coordinación transversal | Santiago Gimenez | Coordina integración y cambios compartidos, incluida la incorporación de routers en `app/main.py`. |
+
+La responsabilidad funcional identifica quién desarrolla el módulo. La coordinación transversal de Santiago no reasigna esa responsabilidad.
+
+| Componente | Responsabilidad y límites | Acuerdo de coordinación |
+|---|---|---|
+| `app/main.py` | Inicializa FastAPI e incorpora routers. | Cada responsable desarrolla y entrega su router en el archivo correspondiente. Santiago coordina la integración y la incorporación de routers en `app/main.py`. Los integrantes no deben modificar unilateralmente ese archivo. Todo cambio necesario se comunica y coordina antes de implementarlo. La integración sigue el procedimiento de ramas y PR definido para el repositorio. |
+| `app/models/` | Representa entidades y relaciones SQLAlchemy persistentes. | Santiago coordina infraestructura y migraciones; los responsables funcionales revisan los cambios de sus entidades. Cambios posteriores al congelamiento se avisan y coordinan con la migración. |
+| `app/schemas/` | Valida datos de entrada y salida con Pydantic; no contiene lógica de negocio ni expone hashes. | Convenciones de nombres, schemas compartidos y contratos aún no aprobados: **PENDIENTE DE DEFINICIÓN**. Los cambios compartidos se coordinan con el responsable correspondiente. |
+| `app/routers/` | Gestiona HTTP, dependencias y respuestas; no concentra reglas de negocio. | Cada responsable desarrolla y entrega el router de su módulo; no editar routers ajenos sin coordinación. Método, ruta, rol, entrada, salida, errores y validación de propiedad se acuerdan antes de fijar cada contrato. |
+| `app/services/` (estructura prevista) | Concentra operaciones y reglas de negocio; no define endpoints ni depende de routers. | La validación de transiciones de Solicitud se centraliza en lógica de negocio. Firmas de servicios y patrón de acceso a sesiones/repositorios: **PENDIENTE DE DEFINICIÓN**. |
+| `app/core/` | Configuración, seguridad y dependencias transversales. | Michel coordina autenticación y seguridad. El contrato de seguridad de detalle es `docs/contratos-seguridad.md`; las firmas/ubicaciones solo se consideran acordadas cuando estén confirmadas allí o en el contrato del responsable. |
+| `app/db/`, `alembic/` | Base de datos, sesiones y migraciones. | Santiago coordina. Una persona genera migraciones sobre la rama integrada; revisar heads y no editar una migración compartida sin coordinación. |
 | `tests/` | Pruebas de módulo e integración. | Santiago coordina `tests/conftest.py` y fixtures compartidos; avisar antes de cambios. |
 
 ## Modelo y relaciones
-El SRS define Usuario, PerfilProfesional, Categoria, Servicio, Solicitud y Valoracion. El Roadmap resume: Usuario–PerfilProfesional 1:1; PerfilProfesional–Servicio 1:N; Categoria–Servicio 1:N; Usuario cliente–Solicitud 1:N; Servicio–Solicitud 1:N; Solicitud–Valoracion 1:0..1. Confirmar atributos, claves y restricciones en sección 2.2 del SRS y modelo aprobado. No añadir campos o reglas por inferencia.
+
+El SRS define Usuario, PerfilProfesional, Categoria, Servicio, Solicitud y Valoracion. Las relaciones acordadas son:
+
+- Usuario: puede tener cero o un PerfilProfesional.
+- PerfilProfesional: pertenece obligatoriamente a un único Usuario.
+- Cardinalidad: **Usuario 1 — 0..1 PerfilProfesional**. Debe implementarse respetando la FK obligatoria y única en PerfilProfesional, de acuerdo con el modelo aprobado.
+- PerfilProfesional–Servicio: 1:N.
+- Categoria–Servicio: 1:N.
+- Usuario cliente–Solicitud: 1:N.
+- Servicio–Solicitud: 1:N.
+- Solicitud–Valoracion: 1:0..1.
+
+No modificar otros aspectos del modelo ni inferir atributos, claves o restricciones adicionales. Confirmar los atributos, claves y restricciones contra la sección 2.2 del SRS y el modelo aprobado.
 
 ## Dependencias entre módulos
-`main` agrega routers; routers usan schemas, modelos, servicios y dependencias. Schemas no importan routers; modelos no dependen de HTTP; servicios no definen endpoints. **Pendiente de confirmación:** patrón de acceso a sesión/repositorios desde servicios, nombres/prefijos de routers, firmas de servicios, respuestas y errores no fijados en contrato. Respetar lo que ya exista; no crear abstracciones nuevas sin acuerdo.
+
+- `app/main.py` inicializa FastAPI e incorpora routers.
+- Los routers gestionan HTTP, dependencias y respuestas; no deben concentrar reglas de negocio.
+- Los schemas validan datos de entrada y salida; no contienen lógica de negocio ni dependen de routers.
+- Los modelos representan entidades y relaciones persistentes; no dependen de HTTP.
+- Los servicios concentran operaciones y reglas de negocio; no definen endpoints ni dependen de routers.
+- Un módulo no debe importar directamente el router de otro módulo. Evitar dependencias circulares.
+- `app/services/` es estructura prevista y todavía no existe en el repositorio.
+
+Siguen **PENDIENTES DE DEFINICIÓN** los prefijos y nombres de rutas, métodos HTTP, firmas de servicios, schemas y convenciones de nombres aún no aprobados, formato de errores y respuestas no acordado, y patrón de acceso a sesiones o repositorios desde servicios. Respetar la estructura real; no crear repositorios, abstracciones ni patrones arquitectónicos nuevos.
+
+## Autenticación, autorización y propiedad
+
+La autenticación identifica al usuario. La autorización por rol determina qué operaciones puede realizar. La autorización por propiedad determina si puede operar sobre un recurso concreto. El rol por sí solo no concede acceso a recursos ajenos.
+
+Según el SRS y el detalle de `docs/contratos-seguridad.md`:
+
+- Solo el profesional propietario del servicio puede responder una solicitud relacionada con ese servicio.
+- Solo el cliente que creó la solicitud puede aceptar o rechazar el presupuesto.
+- Solo el profesional correspondiente al servicio puede finalizar una solicitud aceptada.
+- Solo el cliente creador puede valorar una solicitud propia finalizada, y puede hacerlo una única vez.
+
+La capa y el mecanismo concreto para validar la propiedad se acuerdan para cada operación; mientras no estén definidos, quedan **PENDIENTES DE DEFINICIÓN**. No confiar en identificadores enviados por el cliente sin comprobar pertenencia. Este documento remite a `docs/contratos-seguridad.md` para el detalle de autenticación, roles y permisos, sin duplicar su especificación.
 
 ## Colaboración y cambios compartidos
-Antes de tocar un archivo compartido, revisar `main` y avisar al dueño. Modelos congelados desde el 10/12 según Roadmap: cambio posterior requiere coordinación y migración. No paralelizar revisiones Alembic incompatibles. Cambios de schemas/seguridad compartidos se solicitan al dueño por PR. En conflicto de contrato, pausar integración y escalar; SRS prevalece.
+
+Antes de tocar un archivo compartido, revisar el estado de la rama principal y coordinar con su responsable. Los modelos están congelados desde el 10/12 según el Roadmap; cualquier cambio posterior requiere coordinación y migración. No paralelizar revisiones Alembic incompatibles. Los cambios compartidos de schemas y seguridad se coordinan con sus responsables. Los routers se integran mediante las ramas y PR definidos para el repositorio; Santiago coordina su incorporación en `app/main.py`. Ante un conflicto de contrato, pausar la integración y escalar; el SRS prevalece.

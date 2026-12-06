@@ -1,7 +1,17 @@
 # Guías de implementación de Ofixia
 
 ## Propósito y fuentes
-Estas guías convierten tareas planificadas en pasos revisables; no sustituyen fuentes ni declaran tareas completadas. Autoridad: **SRS** (requisitos, reglas y alcance), **Roadmap MVP v3.0** (secuencia, responsables, acompañantes y fechas), **AGENTS.md** (convenciones técnicas) y estas guías. Ante discrepancias, comunicar y pausar la decisión; prevalece el SRS.
+
+Estas guías convierten las tareas planificadas en procedimientos revisables. No sustituyen los documentos de referencia ni declaran tareas completadas.
+
+Cada documento tiene autoridad sobre un ámbito específico:
+
+- **SRS:** define requisitos funcionales, reglas de negocio y alcance del sistema.
+- **Roadmap MVP v3.0:** define etapas, secuencia, responsables, acompañantes, dependencias y fechas.
+- **AGENTS.md:** define convenciones técnicas y reglas de trabajo del repositorio.
+- **Guías de implementación:** explican cómo ejecutar las tareas sin modificar los requisitos ni la planificación.
+
+Si se detecta una contradicción, debe informarse y detenerse la decisión afectada hasta resolverla consultando la fuente correspondiente.
 
 Fuentes: [SRS](../../SRS_Grupo1_Ofixia%20%281%29.pdf), [Roadmap](../../Roadmap_MVP_Ofixia.docx), [AGENTS](../../AGENTS.md).
 
@@ -23,9 +33,10 @@ Respetar `AGENTS.md`: no desarrollar directamente en `main`; ramas independiente
 Coordinar cambios en `app/main.py`, `app/models/`, `app/db/`, `app/core/config.py`, `app/core/security.py`, `alembic/` y `docker-compose.yml` con sus responsables. Santiago coordina infraestructura/migraciones.
 
 ## Índice
-- [Plantilla de tarea](plantilla-tarea.md)
-- [Etapa 3](etapa-3/3.1-reunion-arranque.md) (guías 3.1 a 3.14 en esta carpeta)
-- [Etapa 4](etapa-4/README.md)
+- [Etapa 2 — Fundaciones](etapa-2/README.md): tareas [2.1](etapa-2/2.1-der-entidades.md), [2.2](etapa-2/2.2-infraestructura-docker.md), [2.3](etapa-2/2.3-configuracion-sqlalchemy-alembic.md), [2.4](etapa-2/2.4-contrato-seguridad.md), [2.5](etapa-2/2.5-contrato-modulos.md), [2.6](etapa-2/2.6-modelos-sqlalchemy.md), [2.7](etapa-2/2.7-migracion-inicial.md), [2.8](etapa-2/2.8-fixtures-testing.md), [2.9](etapa-2/2.9-issues-etapas-posteriores.md).
+- [Etapa 3 — Arranque de módulos](etapa-3/3.1-reunion-arranque.md) (guías 3.1 a 3.14 en esta carpeta).
+- [Etapa 4 — Implementación e integración](etapa-4/README.md); fechas y secuencia en Roadmap v3.0.
 
-Fechas y orden oficiales permanecen en Roadmap v3.0.
+## Fuente de fechas y secuencia
 
+El Roadmap v3.0 es la fuente de responsables, acompañantes, dependencias y cronograma; estas guías explican cómo ejecutar las tareas sin reemplazarlo.

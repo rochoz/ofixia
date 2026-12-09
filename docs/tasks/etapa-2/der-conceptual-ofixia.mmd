@@ -1,0 +1,70 @@
+---
+title: DER conceptual Ofixia
+config:
+  htmlLabels: false
+  flowchart:
+    htmlLabels: false
+---
+flowchart LR
+    U["`**Usuario**
+PK propuesta: id_usuario
+email · UNIQUE
+password_hash
+rol
+activo`"]
+    P["`**PerfilProfesional**
+PK propuesta: id_perfil
+FK usuario_id → Usuario.id_usuario
+NOT NULL · UNIQUE
+nombre · presentación
+localidad · teléfono`"]
+    C["`**Categoria**
+PK propuesta: id_categoria
+nombre · UNIQUE
+activa`"]
+    S["`**Servicio**
+PK propuesta: id_servicio
+FK perfil_id → PerfilProfesional.id_perfil · NOT NULL
+FK categoria_id → Categoria.id_categoria · NOT NULL
+título · descripción
+condiciones · activo`"]
+    Q["`**Solicitud**
+PK propuesta: id_solicitud
+FK cliente_id → Usuario.id_usuario · NOT NULL
+FK servicio_id → Servicio.id_servicio · NOT NULL
+mensaje · estado
+monto_presupuesto · nullable
+fecha_reunion · nullable`"]
+    V["`**Valoracion**
+PK propuesta: id_valoracion
+FK solicitud_id → Solicitud.id_solicitud
+NOT NULL · UNIQUE
+puntaje · CHECK conceptual 1–5
+comentario · fecha`"]
+
+    U ---|"`Usuario: máximo 1; mínimo pendiente
+PerfilProfesional: 1..1`"| P
+    P ---|"Perfil 0..N · Servicio 1..1"| S
+    C ---|"Categoría 0..N · Servicio 1..1"| S
+    U ---|"Usuario 0..N · Solicitud 1..1 (cliente)"| Q
+    S ---|"Servicio 0..N · Solicitud 1..1"| Q
+    Q ---|"Solicitud 0..1 · Valoración 1..1"| V
+
+    N1["`Solicitud es asociativa y tiene datos propios.
+monto_presupuesto y fecha_reunion pueden ser NULL al crear una solicitud pendiente.
+monto_presupuesto debe estar presente cuando el profesional responde con presupuesto.`"]
+    N2["`Atributo Solicitud.estado — valores: pendiente, presupuestada,
+aceptada, rechazada, finalizada.
+Son valores del atributo, no entidades ni relaciones.`"]
+    N3["`Pendiente de validación: participación mínima de Usuario.
+Pendiente de aprobación: tipos físicos de PK y recomendación
+de enteros autoincrementales.`"]
+    N4["`Las cardinalidades son estructurales. Roles y autorización
+no se modelan como relaciones del DER.`"]
+    Q -.- N1
+    Q -.- N2
+
+    classDef entity fill:#ffffff,stroke:#234b5a,stroke-width:2px,color:#17313c;
+    classDef note fill:#f2f7f6,stroke:#82aaa5,stroke-width:1px,color:#17313c;
+    class U,P,C,S,Q,V entity;
+    class N1,N2,N3,N4 note;

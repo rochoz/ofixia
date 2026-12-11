@@ -1,0 +1,29 @@
+# Control de versiones y entorno local
+.git
+.gitignore
+.env
+.env.*
+docker-compose.yml
+
+# Python y herramientas
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+env/
+
+# Documentación y archivos fuente ajenos al runtime
+docs/
+README.md
+AGENTS.md
+*.docx
+*.pdf
+
+# Artefactos y temporales
+.coverage
+htmlcov/
+*.log
+*.tmp

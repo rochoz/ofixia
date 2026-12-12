@@ -20,7 +20,7 @@ Para ejecutar con contenedores: Docker con Docker Compose. Para ejecutar herrami
 
 ## Configuración y ejecución
 
-Paso previo obligatorio: copiar `.env.example` a `.env` y reemplazar `SECRET_KEY` por un valor aleatorio y secreto. No guardar `.env` en Git.
+Paso previo obligatorio: copiar `.env.example` a `.env`, reemplazar `SECRET_KEY` por un valor aleatorio y secreto, y configurar `ADMIN_EMAIL` y `ADMIN_PASSWORD_HASH`. No guardar `.env` en Git.
 
 ```bash
 cp .env.example .env
@@ -32,7 +32,16 @@ En PowerShell:
 Copy-Item .env.example .env
 ```
 
-Variables obligatorias: `DATABASE_URL` y `SECRET_KEY`. Si faltan, la aplicación falla al iniciar con un error de validación de configuración.
+Variables obligatorias: `DATABASE_URL`, `SECRET_KEY`, `ADMIN_EMAIL` y `ADMIN_PASSWORD_HASH`. En Docker Compose, `DATABASE_URL` se sobrescribe para apuntar al servicio `db`; las otras variables se usan para crear el administrador inicial.
+
+`ADMIN_PASSWORD_HASH` debe contener un hash bcrypt, nunca la contraseña en texto plano. Para generarlo localmente con Python y el paquete `bcrypt` disponible, ejecutar:
+
+```bash
+python -m pip install bcrypt
+python -c "import bcrypt, getpass; print(bcrypt.hashpw(getpass.getpass('Contraseña del administrador: ').encode(), bcrypt.gensalt()).decode())"
+```
+
+El primer comando instala `bcrypt` solo en el entorno Python desde el que se genera el hash. El segundo solicita la contraseña sin mostrarla y devuelve el hash. Copiar ese resultado en `ADMIN_PASSWORD_HASH` dentro de `.env`, entre comillas simples para que Compose preserve los signos `$`, por ejemplo `ADMIN_PASSWORD_HASH='$2b$...'`. El valor del ejemplo es solo una forma de escritura; debe reemplazarse por el hash generado localmente. No guardar ni compartir la contraseña usada.
 
 Para esta configuración de desarrollo, `POSTGRES_USER` y `POSTGRES_PASSWORD` deben usar solo caracteres seguros para URL: letras, números, guion (`-`) y guion bajo (`_`).
 
@@ -47,11 +56,24 @@ Modificar `POSTGRES_USER`, `POSTGRES_PASSWORD` o `POSTGRES_DB` en `.env` no reco
 
 ### Levantar los servicios
 
+Compose inicia PostgreSQL, espera a que el healthcheck indique que está saludable, ejecuta el servicio de una sola ejecución `migrate` con `alembic upgrade head` y solo entonces inicia la API. Si la migración falla, la API no inicia.
+
 ```bash
 docker compose up -d --build
 ```
 
-La API queda disponible en `http://localhost:8000`; la documentación interactiva está en `http://localhost:8000/docs` y el control básico de salud en `/health`.
+La API queda disponible en `http://localhost:8000`; la documentación interactiva está en `http://localhost:8000/docs` y el control básico de salud en `/health`. El contenedor `migrate` queda finalizado con código 0 cuando Alembic termina correctamente.
+
+Para probar el arranque desde una base vacía sin reutilizar el volumen de otro proyecto Compose, usar un nombre de proyecto separado:
+
+```bash
+docker compose -p ofixia-empty-test up -d --build
+docker compose -p ofixia-empty-test ps -a
+docker compose -p ofixia-empty-test logs migrate
+curl http://localhost:8000/health
+```
+
+El proyecto separado crea un volumen propio. Si los puertos 5432 u 8000 ya están ocupados, liberar esos puertos o ajustar sus publicaciones antes de iniciar la prueba.
 
 ## Verificación de la infraestructura
 
@@ -67,7 +89,7 @@ docker compose logs --tail=50 db
 docker compose logs --tail=50 api
 ```
 
-`docker compose ps` debe mostrar `db` como `healthy` y `api` en ejecución.
+`docker compose ps -a` debe mostrar `db` como `healthy`, `migrate` finalizado con código 0 y `api` en ejecución. Para investigar una migración fallida, consultar `docker compose logs migrate`.
 
 ### 2. Verificar PostgreSQL
 
@@ -140,7 +162,7 @@ ruff format --check .
 
 ## Migraciones
 
-Las migraciones se gestionan con Alembic. Por ahora se aplican manualmente (la ejecución automática al iniciar Docker Compose queda pendiente de una etapa posterior).
+Las migraciones se gestionan con Alembic. Docker Compose las aplica automáticamente antes de iniciar la API mediante el servicio de una sola ejecución `migrate`.
 
 Crear una revisión luego de definir modelos:
 
@@ -148,7 +170,7 @@ Crear una revisión luego de definir modelos:
 docker compose exec api alembic revision --autogenerate -m "descripcion"
 ```
 
-Aplicar migraciones (dentro del contenedor):
+Aplicar migraciones manualmente cuando sea necesario (dentro del contenedor):
 
 ```bash
 docker compose exec api alembic upgrade head

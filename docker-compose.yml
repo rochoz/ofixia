@@ -1,4 +1,19 @@
 services:
+  migrate:
+    build: .
+    env_file:
+      - .env
+    environment:
+      # Use the Compose network hostname for the one-shot migration container.
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app}@db:5432/${POSTGRES_DB:-app}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?Set ADMIN_EMAIL in .env}
+      ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:?Set ADMIN_PASSWORD_HASH in .env}
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+
   api:
     build: .
     env_file:
@@ -6,11 +21,14 @@ services:
     environment:
       # environment tiene precedencia sobre env_file: en Docker la API usa el host "db".
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app}@db:5432/${POSTGRES_DB:-app}
+      # La API no necesita las credenciales del administrador inicial.
+      ADMIN_EMAIL: ""
+      ADMIN_PASSWORD_HASH: ""
     ports:
       - "8000:8000"
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   db:
     image: postgres:16-alpine

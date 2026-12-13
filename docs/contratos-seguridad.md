@@ -39,10 +39,17 @@
 
 ### Reglas
 
-- El rol administrador **no** se puede elegir: el schema solo acepta los dos valores públicos y cualquier otro produce 422. No existe lógica de asignación libre de rol.
+- Según el **SRS (RF-01)**, el request **sí** puede seleccionar uno de los dos roles públicos (`cliente` o `profesional`). El rol `administrador` **no** se puede elegir: el schema `UserRole = Literal["cliente", "profesional"]` rechaza cualquier otro valor con **422**. No existe asignación libre de rol fuera de esos dos valores.
 - Un email ya registrado produce **409**.
 - La contraseña se guarda únicamente como `password_hash` (bcrypt). Nunca se devuelve el hash ni la contraseña.
 - El usuario se crea con `activo = true`.
+
+### Prevención de elevación de privilegios
+
+- El registro público solo permite los roles admitidos por el SRS (`cliente` o `profesional`).
+- Ningún usuario puede asignarse el rol `administrador` mediante registro.
+- La edición de perfil **no** puede modificar `rol` ni `activo`.
+- Los cambios administrativos de privilegios o estado de cuenta corresponden exclusivamente a operaciones autorizadas del sistema (alta inicial de `administrador` por migración; desactivación de usuarios por rol `administrador`).
 
 ## 3. POST /login
 
@@ -117,10 +124,13 @@ def get_current_user(
 ) -> AuthenticatedUser: ...
 
 def require_role(*allowed_roles: str) -> Callable[..., AuthenticatedUser]: ...
+
+def ensure_owner(current_user: AuthenticatedUser, owner_id: int) -> None: ...
 ```
 
 - `get_current_user` decodifica el token, busca el usuario y verifica que exista y esté activo. Devuelve la instancia del modelo `Usuario`.
 - `require_role(*roles)` depende de `get_current_user` y restringe por rol. Se usa como `Depends(require_role("administrador"))`.
+- `ensure_owner(current_user, owner_id)` declara la firma del **helper de propiedad** previsto en el Roadmap §6.4. **STUB sin implementación**: no ejecuta consultas SQL, no autoriza recursos ni decide todavía entre `403` y `404` ante recurso ajeno (ver política en §7 y §11).
 - Identidad para reemplazar en tests: el objeto función `app.core.dependencies.get_current_user`, vía `app.dependency_overrides`.
 - El fixture `client_as(rol, usuario)` debe devolver un objeto con `.id`, `.email`, `.rol` y `.activo`.
 - Mientras no exista la autenticación real (tarea 4.1), `get_current_user` es un stub que **siempre responde 401**. La firma y la identidad no cambian al implementarlo: solo el cuerpo.
@@ -129,17 +139,19 @@ def require_role(*allowed_roles: str) -> Callable[..., AuthenticatedUser]: ...
 
 La versión pineada de FastAPI (0.115.12) devuelve **403** cuando falta el header si `auto_error=True`, y el contrato exige **401**. Con `auto_error=False` la dependencia recibe `None` y somos nosotros quienes lanzamos el 401 con la cabecera `WWW-Authenticate`.
 
-### Códigos de autenticación
+### Política uniforme 401 / 403 / 404
 
-| Situación | Código |
-|---|---|
-| Sin token | 401 |
-| Token vencido, inválido o malformado | 401 |
-| Token válido de usuario desactivado | 401 |
-| Usuario autenticado con rol incorrecto | 403 |
-| Login de usuario inactivo | 403 |
+| Situación | Código | Notas |
+|---|---|---|
+| Usuario no autenticado (sin token) | **401** | Cabecera `WWW-Authenticate: Bearer`. |
+| Token vencido, inválido o malformado | **401** | Cabecera `WWW-Authenticate: Bearer`. |
+| Token válido de usuario desactivado | **401** | La credencial ya no autentica. |
+| Usuario autenticado con rol incorrecto | **403** | Permisos insuficientes por rol. |
+| Login de usuario inactivo (credenciales válidas) | **403** | El problema es el estado de la cuenta, no la credencial. |
+| Recurso inexistente | **404** | No se encontró la entidad solicitada. |
+| Recurso existente perteneciente a otro usuario | **404** (ocultamiento) / **403** (sin ocultamiento) | Política adoptada: responder **404** cuando corresponda ocultar la existencia del recurso ajeno (ej. solicitudes, perfiles/servicios privados); reservar **403** para falta de rol o permiso requerido cuando no corresponda ocultar la existencia del recurso. |
 
-La diferencia entre el último y el anteúltimo es intencional: en el login las credenciales son correctas y el problema es el estado de la cuenta; en una ruta protegida, la credencial ya no autentica.
+La diferencia entre login inactivo (**403**) y ruta protegida con usuario desactivado (**401**) es intencional: en el login las credenciales son correctas y el problema es el estado de la cuenta; en una ruta protegida, la credencial ya no autentica.
 
 ## 8. Rate limiting
 
@@ -149,13 +161,25 @@ La diferencia entre el último y el anteúltimo es intencional: en el login las 
 - Respuesta al exceder: **429** con el mismo formato `{"detail": "..."}` del resto de la API.
 - Limitación conocida: el almacenamiento es en memoria, así que el límite es por proceso. Es suficiente para el MVP.
 
-## 9. Matriz de roles (SRS)
+## 9. Matriz de autorización (endpoint × rol)
 
-| Rol | Permitido | Límites |
-|---|---|---|
-| Administrador | Crear/editar/desactivar categorías; desactivar usuarios y servicios. | No solicitar presupuesto ni valorar. Sin auto-registro público. |
-| Profesional | Editar su perfil; publicar/editar/desactivar sus servicios; responder solicitudes recibidas, presupuestar, proponer fecha y finalizar aceptadas. | No modificar perfil o servicio ajeno, responder solicitud de un servicio ajeno ni valorarse a sí mismo. |
-| Cliente | Buscar y consultar servicios, profesionales y valoraciones; solicitar presupuesto; aceptar o rechazar; valorar una solicitud propia finalizada. | No publicar servicios, no ver solicitudes ajenas, no valorar solicitudes ajenas o no finalizadas. |
+Las rutas HTTP que aún no fueron acordadas en el contrato de su módulo se identifican por su operación funcional (sin inventar prefijos ni alias).
+
+| Operación / Ruta | Auth | Rol autorizado | Condición de propiedad | Condición de estado | Fallo auth / rol / propiedad / estado |
+|---|---|---|---|---|---|
+| `POST /registro` (RF-01) | No | Público | N/A | N/A | Rol `administrador` o inválido: **422**; email duplicado: **409**; límite excedido: **429**. |
+| `POST /login` (RF-01) | No | Público | N/A | Usuario `activo = true` | Credenciales inválidas: **401**; inactivo: **403**; límite excedido: **429**. |
+| Crear/editar/desactivar categoría (RF-02) — *ruta pendiente* | Sí | `administrador` | N/A | N/A | Auth: **401**; rol: **403**; inexistente: **404**. |
+| Desactivar usuario o servicio (SRS §2.1) — *ruta pendiente* | Sí | `administrador` | N/A | N/A | Auth: **401**; rol: **403**; inexistente: **404**. |
+| Crear/editar perfil profesional (RF-03) — *ruta pendiente* | Sí | `profesional` | Solo perfil propio (`usuario_id == current_user.id`). No puede modificar `rol` ni `activo`. | N/A | Auth: **401**; rol: **403**; propiedad: **404** (ocultamiento); inexistente: **404**. |
+| Publicar/editar/desactivar servicio (RF-04) — *ruta pendiente* | Sí | `profesional` | Solo servicio del perfil propio | N/A | Auth: **401**; rol: **403**; propiedad: **404** (ocultamiento); inexistente: **404**. |
+| Buscar servicios y ver valoraciones (RF-05) — *ruta pendiente* | Sí | Cualquier rol autenticado | N/A | Solo servicios activos (según SRS/Roadmap) | Auth: **401**. |
+| Solicitar presupuesto (RF-06) — *ruta pendiente* | Sí | `cliente` | Solicitud creada para el usuario autenticado | Servicio activo | Auth: **401**; rol: **403**; inexistente: **404**. |
+| **Solicitud (1):** Responder solicitud con monto y fecha opcional (RF-07) — *ruta pendiente* | Sí | `profesional` | Solo profesional dueño del servicio (`servicio.perfil.usuario_id == current_user.id`) | `estado == "pendiente"` (transición a `presupuestada`) | Auth: **401**; rol: **403**; propiedad: **404** (ocultamiento); estado inválido: **409**; inexistente: **404**. |
+| **Solicitud (2):** Aceptar o rechazar presupuesto (RF-08) — *ruta pendiente* | Sí | `cliente` | Solo cliente creador (`solicitud.cliente_id == current_user.id`) | `estado == "presupuestada"` (transición a `aceptada` o `rechazada`) | Auth: **401**; rol: **403**; propiedad: **404** (ocultamiento); estado inválido: **409**; inexistente: **404**. |
+| **Solicitud (3):** Finalizar solicitud (RF-08) — *ruta pendiente* | Sí | `profesional` | Solo profesional dueño del servicio (`servicio.perfil.usuario_id == current_user.id`) | `estado == "aceptada"` (transición a `finalizada`) | Auth: **401**; rol: **403**; propiedad: **404** (ocultamiento); estado inválido: **409**; inexistente: **404**. |
+| **Solicitud (4):** Valorar solicitud una sola vez (RF-09) — *ruta pendiente* | Sí | `cliente` | Solo cliente creador (`solicitud.cliente_id == current_user.id`); un profesional no puede valorarse a sí mismo | `estado == "finalizada"` y sin valoración previa (única por solicitud) | Auth: **401**; rol: **403**; propiedad: **404** (ocultamiento); estado inválido o duplicada: **409**; inexistente: **404**. |
+| Listar/consultar solicitudes propias (RF-10) — *ruta pendiente* | Sí | `cliente` o `profesional` | Solo solicitudes propias (creadas por el cliente o recibidas en servicios del profesional) | N/A | Auth: **401**; propiedad: **404** (ocultamiento); inexistente: **404**. |
 
 Autorización por rol no reemplaza autorización por propiedad: cada endpoint que recibe un id de recurso debe verificar que pertenezca al usuario autenticado. No se confía en ids enviados por el cliente.
 
@@ -166,15 +190,23 @@ Autorización por rol no reemplaza autorización por propiedad: cada endpoint qu
 - Verificación de email.
 - Mensajes de error distintos para email inexistente y contraseña incorrecta.
 
-## 11. Pendientes de coordinación
+## 11. Estado de coordinación y pendientes
+
+### Confirmados contra el repositorio
+
+| Tema | Evidencia | Estado |
+|---|---|---|
+| Módulo y clase del modelo `Usuario` | `app/models/usuario.py` (`class Usuario`, atributos `id` → columna `id_usuario`, `email`, `password_hash`, `rol`, `activo`) | **Confirmado** (compatible con `AuthenticatedUser`). |
+| Tipo y valores de `Usuario.rol` | `app/models/usuario.py` (`String`, `nullable=False`), migración `20261212_01` (`rol="administrador"`), `app/schemas/auth.py` (`"cliente"`, `"profesional"`) | **Confirmado** (`"cliente"`, `"profesional"`, `"administrador"`). |
+
+### Pendientes reales de coordinación
 
 | Tema | Con quién | Estado |
 |---|---|---|
-| Módulo y clase del modelo: se asume `app/models/usuario.py` con `class Usuario` | Santiago | A confirmar antes del 11/12 |
-| Tipo de `Usuario.rol` en la base (`String` o `Enum`) y valores exactos | Santiago | A confirmar antes del 11/12 |
-| Registro del limiter y del router en `app/main.py` (`app.state.limiter`, handler de 429, `include_router`) | Santiago | Se integra en 4.2/4.3 |
-
-No son definiciones abiertas del contrato: son datos de implementación de otro módulo que hay que confirmar.
+| Registro del limiter y del router en `app/main.py` (`app.state.limiter`, handler de 429, `include_router`) | Santiago / Michel | Se integra en 4.2/4.3. |
+| Política ante recurso existente perteneciente a otro usuario | Equipo | **Adoptada:** **404** cuando sea necesario ocultar su existencia; **403** para falta de rol/permiso cuando no corresponda ocultar existencia. |
+| Implementación final y adopción del helper `ensure_owner` (o validación por servicio) | Michel / dueños de módulo | **Pendiente de aprobación.** |
+| Rutas HTTP concretas de los módulos fuera de `/registro` y `/login` | Responsables de cada módulo (`docs/contratos-modulos.md`) | **Pendiente de definición.** |
 
 ## 12. Responsabilidades
 

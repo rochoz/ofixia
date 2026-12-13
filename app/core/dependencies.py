@@ -60,3 +60,21 @@ def require_role(*allowed_roles: str) -> Callable[..., AuthenticatedUser]:
         return current_user
 
     return check_role
+
+
+def ensure_owner(
+    current_user: AuthenticatedUser,
+    owner_id: int,
+) -> None:
+    """Verify that the authenticated user owns the target resource.
+
+    STUB: ownership enforcement is not implemented yet. Per
+    docs/contratos-seguridad.md, resources owned by another user return 404
+    when their existence must be hidden, and 403 when the authenticated user
+    lacks the required role or permission without hiding existence. This stub
+    performs no database queries and must not be treated as an active security
+    control.
+    """
+    raise NotImplementedError(
+        "ensure_owner is a contract stub pending functional implementation."
+    )

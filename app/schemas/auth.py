@@ -16,8 +16,17 @@ def normalize_email(value: str) -> str:
     return value.strip().lower()
 
 
+def validate_password_byte_limit(value: str) -> str:
+    """Ensure a password does not exceed bcrypt's 72-byte UTF-8 limit."""
+    if len(value.encode("utf-8")) > BCRYPT_MAX_BYTES:
+        raise ValueError(f"La contraseña no puede superar los {BCRYPT_MAX_BYTES} bytes")
+    return value
+
+
 class RegistroRequest(BaseModel):
     """Body of POST /registro: public sign-up as client or professional."""
+
+    model_config = ConfigDict(extra="forbid")
 
     email: EmailStr
     password: str = Field(min_length=8, max_length=BCRYPT_MAX_BYTES)
@@ -32,23 +41,29 @@ class RegistroRequest(BaseModel):
     @field_validator("password")
     @classmethod
     def password_within_bcrypt_limit(cls, value: str) -> str:
-        """Check bytes, not characters, because accents use more than one byte."""
-        if len(value.encode("utf-8")) > BCRYPT_MAX_BYTES:
-            raise ValueError(f"La contraseña no puede superar los {BCRYPT_MAX_BYTES} bytes")
-        return value
+        """Reject whitespace-only passwords and check UTF-8 byte length for bcrypt."""
+        if not value.strip():
+            raise ValueError("La contraseña no puede estar vacía ni contener solo espacios")
+        return validate_password_byte_limit(value)
 
 
 class LoginRequest(BaseModel):
     """Body of POST /login."""
 
     email: EmailStr
-    password: str
+    password: str = Field(min_length=1, max_length=BCRYPT_MAX_BYTES)
 
     @field_validator("email")
     @classmethod
     def email_normalized(cls, value: str) -> str:
         """Look up the email exactly like registration stores it."""
         return normalize_email(value)
+
+    @field_validator("password")
+    @classmethod
+    def password_within_bcrypt_limit(cls, value: str) -> str:
+        """Check UTF-8 byte length for bcrypt compatibility."""
+        return validate_password_byte_limit(value)
 
 
 class UsuarioResponse(BaseModel):
@@ -57,7 +72,7 @@ class UsuarioResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
-    email: EmailStr
+    email: str
     rol: str
     activo: bool
 

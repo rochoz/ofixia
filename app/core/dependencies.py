@@ -46,12 +46,20 @@ def get_current_user(
 
 
 def require_role(*allowed_roles: str) -> Callable[..., AuthenticatedUser]:
-    """Build a dependency that only allows the given roles."""
+    """Build a dependency that only allows active users with the given roles."""
+    if not allowed_roles:
+        raise ValueError("require_role requiere al menos un rol permitido")
 
     def check_role(
         current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
     ) -> AuthenticatedUser:
-        """Reject the request with 403 when the role is not allowed."""
+        """Reject inactive users with 401 and unauthorized roles with 403."""
+        if not current_user.activo:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Token inválido o vencido",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
         if current_user.rol not in allowed_roles:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,

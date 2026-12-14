@@ -10,26 +10,66 @@ Limitations:
 from __future__ import annotations
 
 import os
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Mapping
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import pytest
+from dotenv import dotenv_values
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.engine import make_url
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import Engine, make_url
+from sqlalchemy.orm import Session
 
-# Provide harmless fallback values so importing app.main does not crash when
-# collecting unit tests without a local .env file. They are never used to
-# connect to a real database.
-_DEV_DATABASE_URL = os.environ.get("DATABASE_URL")
-_TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
-os.environ.setdefault(
-    "DATABASE_URL",
-    "postgresql+psycopg://test-placeholder:test-placeholder@127.0.0.1:1/ofixia_unconfigured",
+# Read the development URL from both the process environment and .env without
+# modifying .env. The test URL is captured before DATABASE_URL is replaced so
+# the isolation guard can compare both targets.
+_ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
+_ENV_VALUES = dotenv_values(_ENV_FILE) if _ENV_FILE.exists() else {}
+_PROCESS_DATABASE_URL = os.environ.get("DATABASE_URL")
+_TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL") or _ENV_VALUES.get(
+    "TEST_DATABASE_URL"
 )
+
+
+def _resolve_development_database_url(
+    process_url: str | None,
+    env_file_values: Mapping[str, str | None],
+) -> str | None:
+    """Resolve the effective development URL without weakening isolation checks."""
+    # The process environment has precedence over .env, matching Settings.
+    return process_url or env_file_values.get("DATABASE_URL")
+
+
+# Keeping an equal process URL is intentional: it must still be compared with
+# TEST_DATABASE_URL instead of being discarded as if it were absent.
+_DEV_DATABASE_URL = _resolve_development_database_url(
+    _PROCESS_DATABASE_URL, _ENV_VALUES
+)
+
+# Point the application at the isolated test database when it is configured.
+# Without TEST_DATABASE_URL, use an unreachable placeholder so unit tests can
+# import the app without accidentally connecting to development.
+if _TEST_DATABASE_URL:
+    os.environ["DATABASE_URL"] = _TEST_DATABASE_URL
+else:
+    os.environ["DATABASE_URL"] = (
+        "postgresql+psycopg://test-placeholder:test-placeholder"
+        "@127.0.0.1:1/ofixia_unconfigured"
+    )
 os.environ.setdefault("SECRET_KEY", "test-only-placeholder-secret-key")
+
+_REQUIRED_TABLES = frozenset(
+    {
+        "usuarios",
+        "categorias",
+        "perfiles_profesionales",
+        "servicios",
+        "solicitudes",
+        "valoraciones",
+    }
+)
 
 from app.core.dependencies import AuthenticatedUser, get_current_user  # noqa: E402
 from app.db.session import get_db  # noqa: E402
@@ -53,23 +93,64 @@ class SimulatedUser:
     activo: bool = True
 
 
+def _normalized_host(host: str | None) -> str:
+    """Treat loopback host aliases as the same host for isolation checks."""
+    if host in (None, "localhost", "127.0.0.1", "::1", "0.0.0.0"):
+        return "localhost"
+    return host.lower()
+
+
 def _assert_isolated_test_db(test_url: str, dev_url: str | None) -> None:
     """Abort if TEST_DATABASE_URL points to the configured development database."""
     if not dev_url:
-        return
+        raise RuntimeError(
+            "No se pudo determinar DATABASE_URL. Se rechaza la ejecución para "
+            "no omitir la protección de aislamiento entre desarrollo y testing."
+        )
     test_parsed = make_url(test_url)
     dev_parsed = make_url(dev_url)
     same_target = (
-        (test_parsed.host or "localhost") == (dev_parsed.host or "localhost")
+        _normalized_host(test_parsed.host) == _normalized_host(dev_parsed.host)
         and (test_parsed.port or 5432) == (dev_parsed.port or 5432)
         and test_parsed.database == dev_parsed.database
     )
     if same_target:
         raise RuntimeError(
             "TEST_DATABASE_URL apunta a la misma base de datos que DATABASE_URL. "
-            "Usá una base de pruebas aislada (por ejemplo, puerto 5433 con "
+            "Usá una base de pruebas aislada (por ejemplo, puerto 5434 con "
             "docker-compose.test.yml) para evitar modificar datos de desarrollo."
         )
+
+
+def _assert_test_database_migrated(engine: Engine) -> None:
+    """Fail clearly when the test database has not been prepared with Alembic."""
+    with engine.connect() as connection:
+        tables = set(
+            connection.execute(
+                text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
+            ).scalars()
+        )
+        missing_tables = _REQUIRED_TABLES - tables
+        if missing_tables:
+            missing = ", ".join(sorted(missing_tables))
+            pytest.fail(
+                "La base de pruebas no tiene las tablas esperadas: "
+                f"{missing}. Aplicá las migraciones con el procedimiento "
+                "documentado en tests/README.md."
+            )
+        if "alembic_version" not in tables:
+            pytest.fail(
+                "La base de pruebas no tiene alembic_version. Aplicá "
+                "alembic upgrade head sobre TEST_DATABASE_URL antes de pytest."
+            )
+        version = connection.execute(
+            text("SELECT version_num FROM alembic_version LIMIT 1")
+        ).scalar_one_or_none()
+        if not version:
+            pytest.fail(
+                "La base de pruebas no tiene una revisión Alembic aplicada. "
+                "Aplicá alembic upgrade head sobre TEST_DATABASE_URL antes de pytest."
+            )
 
 
 def build_simulated_user(rol: str, usuario: Any | None = None) -> AuthenticatedUser:
@@ -136,38 +217,51 @@ def client_as(
             app.dependency_overrides.pop(get_current_user, None)
 
 
-@pytest.fixture
-def db_session() -> Generator[Session, None, None]:
-    """Isolated SQLAlchemy session wrapped in a transaction rolled back on teardown.
+@pytest.fixture(scope="session")
+def test_engine() -> Generator[Engine, None, None]:
+    """Session-scoped engine for the isolated, already-migrated test database.
 
-    Requires ``TEST_DATABASE_URL`` pointing to a PostgreSQL database different
-    from ``DATABASE_URL``. Skips safely when ``TEST_DATABASE_URL`` is unset.
+    This fixture never runs Alembic. It fails if ``TEST_DATABASE_URL`` is
+    missing, if it targets the development database, or if its schema is not
+    migrated; preparation is an explicit step documented in tests/README.md.
     """
     if not _TEST_DATABASE_URL:
-        pytest.skip(
-            "TEST_DATABASE_URL no está configurada; se requiere una base de "
-            "pruebas aislada (distinta de desarrollo) para tests con DB."
+        pytest.fail(
+            "TEST_DATABASE_URL no está configurada. Configurá una base "
+            "PostgreSQL aislada (docker-compose.test.yml, puerto 5434) y "
+            "aplicá las migraciones antes de ejecutar las pruebas."
         )
 
     _assert_isolated_test_db(_TEST_DATABASE_URL, _DEV_DATABASE_URL)
+    engine = create_engine(_TEST_DATABASE_URL, pool_pre_ping=True)
+    try:
+        _assert_test_database_migrated(engine)
+        yield engine
+    finally:
+        engine.dispose()
 
-    test_engine = create_engine(_TEST_DATABASE_URL, pool_pre_ping=True)
+
+@pytest.fixture
+def db_session(test_engine: Engine) -> Generator[Session, None, None]:
+    """Isolated SQLAlchemy session wrapped in a transaction rolled back on teardown.
+
+    Requires a prepared ``TEST_DATABASE_URL``. The engine fixture validates the
+    database before this session is created. Alembic is never run from pytest.
+    """
     connection = test_engine.connect()
     transaction = connection.begin()
-    testing_session_local = sessionmaker(
+    session = Session(
         bind=connection,
-        class_=Session,
+        join_transaction_mode="create_savepoint",
         autoflush=False,
-        autocommit=False,
+        expire_on_commit=False,
     )
-    session = testing_session_local()
     try:
         yield session
     finally:
         session.close()
         transaction.rollback()
         connection.close()
-        test_engine.dispose()
 
 
 @pytest.fixture

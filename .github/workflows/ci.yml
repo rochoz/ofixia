@@ -59,19 +59,37 @@ jobs:
       - name: Wait for PostgreSQL
         run: |
           python - <<'PY'
+          import os
           import time
 
           import psycopg
 
           deadline = time.monotonic() + 60
+          last_error = None
           while True:
               try:
-                  with psycopg.connect("${{ env.TEST_DATABASE_URL }}"):
+                  with psycopg.connect(
+                      host="127.0.0.1",
+                      port=5434,
+                      dbname=os.environ["TEST_POSTGRES_DB"],
+                      user=os.environ["TEST_POSTGRES_USER"],
+                      password=os.environ["TEST_POSTGRES_PASSWORD"],
+                      connect_timeout=5,
+                  ):
                       break
               except psycopg.OperationalError:
+                  last_error = "OperationalError"
                   if time.monotonic() >= deadline:
-                      raise
+                      raise TimeoutError(
+                          "PostgreSQL no estuvo disponible dentro de 60 segundos "
+                          f"(último error: {last_error})."
+                      ) from None
                   time.sleep(2)
+              except Exception as exc:
+                  raise RuntimeError(
+                      "Error inesperado verificando PostgreSQL: "
+                      f"{type(exc).__name__}."
+                  ) from None
           PY
 
       - name: Apply testing migrations

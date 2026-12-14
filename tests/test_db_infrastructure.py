@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import Annotated
 from uuid import uuid4
 
 import pytest
@@ -73,7 +74,7 @@ def test_client_with_db_uses_expected_session_over_http(
     original_routes = list(app.router.routes)
 
     @app.get("/_test_db_session_id")
-    def read_session(db: Session = Depends(get_db)) -> dict[str, int]:
+    def read_session(db: Annotated[Session, Depends(get_db)]) -> dict[str, int]:
         return {"session_id": id(db)}
 
     try:

@@ -4,20 +4,21 @@ import os
 from logging.config import fileConfig
 from pathlib import Path
 
-from alembic import context
 from dotenv import load_dotenv
 from sqlalchemy import engine_from_config, pool
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import ArgumentError
+
+from alembic import context
 
 # Load the same .env used by Settings before importing the application. The
 # initial migration reads ADMIN_EMAIL and ADMIN_PASSWORD_HASH from os.environ;
 # process-level values keep precedence over file values.
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
-from app import models  # noqa: E402, F401
-from app.core.config import settings  # noqa: E402
-from app.db.base import Base  # noqa: E402
+from app import models  # noqa: F401
+from app.core.config import settings
+from app.db.base import Base
 
 config = context.config
 if config.config_file_name is not None:

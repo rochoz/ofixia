@@ -131,6 +131,18 @@ Pytest usa `TEST_DATABASE_URL` para el engine de testing y verifica que la base
 esté migrada. No crea tablas por fuera de Alembic y no ejecuta migraciones
 automáticamente.
 
+## Integración continua
+
+GitHub Actions ejecuta estas verificaciones en pull requests hacia `main` y en
+pushes a `main`. CI usa un service container PostgreSQL 16 exclusivo de cada
+runner, sin volumen persistente compartido. Antes de Pytest ejecuta
+explícitamente `alembic upgrade head` con `OFIXIA_MIGRATION_TARGET=testing`, y
+luego ejecuta Pytest, Ruff y `pip check`.
+
+La configuración de CI no depende del `.env` local ni de la base de desarrollo.
+Las ejecuciones simultáneas se aíslan mediante runners independientes y el
+workflow cancela ejecuciones anteriores del mismo branch o pull request.
+
 ## Detener la base de pruebas
 
 ```powershell
@@ -139,6 +151,11 @@ docker compose -f docker-compose.test.yml down
 
 No uses `down -v` salvo que quieras eliminar explícitamente el volumen de
 testing.
+
+El volumen local persiste entre ejecuciones y puede conservar datos o un
+esquema anterior. Si necesitás un esquema limpio, detené únicamente el
+entorno local de testing y recreá conscientemente su volumen; no es necesario
+hacerlo en CI, porque CI no usa volúmenes persistentes.
 
 ## Fixtures disponibles
 

@@ -2,9 +2,11 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
+from app.core.rate_limit import limiter
 from app.core.security import create_access_token
 from app.db.session import get_db
 from app.schemas.auth import LoginRequest, RegistroRequest, TokenResponse, UsuarioResponse
@@ -24,7 +26,9 @@ router = APIRouter(tags=["auth"])
     response_model=UsuarioResponse,
     status_code=status.HTTP_201_CREATED,
 )
+@limiter.limit(settings.rate_limit_registro)
 def register_user(
+    request: Request,
     payload: RegistroRequest,
     db: Annotated[Session, Depends(get_db)],
 ) -> UsuarioResponse:
@@ -41,7 +45,9 @@ def register_user(
 
 
 @router.post("/login", response_model=TokenResponse)
+@limiter.limit(settings.rate_limit_login)
 def login(
+    request: Request,
     payload: LoginRequest,
     db: Annotated[Session, Depends(get_db)],
 ) -> TokenResponse:

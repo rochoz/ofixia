@@ -1,14 +1,28 @@
-"""Pruebas de integracion de POST /registro.
+"""Pruebas de integracion de registro y login.
 
 Usan los fixtures de tests/conftest.py: client_with_db y db_session.
 """
 
+from collections.abc import Generator
+
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.rate_limit import limiter
 from app.core.security import decode_access_token
 from app.models.usuario import Usuario
+
+
+@pytest.fixture(autouse=True)
+def disable_rate_limit() -> Generator[None, None, None]:
+    """Desactiva el limiter salvo en las pruebas de 429."""
+    limiter.reset()
+    limiter.enabled = False
+    yield
+    limiter.reset()
+    limiter.enabled = True
 
 
 def get_user(db_session: Session, email: str) -> Usuario:
@@ -182,3 +196,56 @@ def test_login_ignora_mayusculas_en_el_email(client_with_db: TestClient) -> None
     )
 
     assert response.status_code == 200
+
+
+def test_login_responde_429_al_superar_el_limite(client_with_db: TestClient) -> None:
+    """El sexto intento de login en el mismo minuto recibe 429."""
+    limiter.reset()
+    limiter.enabled = True
+
+    responses = [
+        client_with_db.post(
+            "/login",
+            json={"email": "nadie@example.com", "password": "secreto123"},
+        )
+        for _ in range(6)
+    ]
+
+    assert [response.status_code for response in responses[:5]] == [401] * 5
+    assert responses[5].status_code == 429
+    assert responses[5].json() == {
+        "detail": "Demasiados intentos. Probá de nuevo más tarde"
+    }
+
+
+def test_registro_responde_429_al_superar_el_limite(
+    client_with_db: TestClient,
+) -> None:
+    """El cuarto registro en la misma hora recibe 429."""
+    limiter.reset()
+    limiter.enabled = True
+
+    for number in range(3):
+        response = client_with_db.post(
+            "/registro",
+            json={
+                "email": f"ana{number}@example.com",
+                "password": "secreto123",
+                "rol": "cliente",
+            },
+        )
+        assert response.status_code == 201
+
+    response = client_with_db.post(
+        "/registro",
+        json={
+            "email": "ana3@example.com",
+            "password": "secreto123",
+            "rol": "cliente",
+        },
+    )
+
+    assert response.status_code == 429
+    assert response.json() == {
+        "detail": "Demasiados intentos. Probá de nuevo más tarde"
+    }

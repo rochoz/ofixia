@@ -48,6 +48,23 @@ def test_puntaje_fuera_de_rango_viola_check(db_session: Session, puntaje: int) -
             db_session.flush()
 
 
+@pytest.mark.parametrize("puntaje", [1, 5])
+def test_puntaje_en_limites_validos_se_persiste(
+    db_session: Session, puntaje: int
+) -> None:
+    """Boundary scores 1 and 5 are valid for a finished request (RF-09)."""
+    solicitud = crear_solicitud(db_session, estado="finalizada")
+    valoracion = crear_valoracion(
+        db_session,
+        solicitud=solicitud,
+        puntaje=puntaje,
+        comentario=uniq("comentario"),
+    )
+    assert valoracion.id is not None
+    assert valoracion.puntaje == puntaje
+    assert valoracion.solicitud is solicitud
+
+
 def test_dos_valoraciones_misma_solicitud_viola_unicidad(db_session: Session) -> None:
     """SRS 2.2 cardinality is 1:0..1; solicitud_id is unique in the model."""
     solicitud = crear_solicitud(db_session, estado="finalizada")

@@ -96,3 +96,13 @@ def test_relacion_servicios_1_a_n(db_session: Session) -> None:
     db_session.flush()
     assert list(perfil.servicios) == [servicio]
     assert servicio.perfil is perfil
+
+
+def test_eliminar_usuario_referenciado_por_perfil_falla(db_session: Session) -> None:
+    """A user referenced by a profile cannot be deleted (FK without cascade)."""
+    usuario = crear_usuario(db_session, rol="profesional")
+    crear_perfil(db_session, usuario=usuario)
+    with pytest.raises(IntegrityError):
+        with db_session.begin_nested():
+            db_session.delete(usuario)
+            db_session.flush()

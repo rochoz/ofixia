@@ -71,9 +71,9 @@ _REQUIRED_TABLES = frozenset(
     }
 )
 
-from app.core.dependencies import AuthenticatedUser, get_current_user
-from app.db.session import get_db
-from app.main import app
+from app.core.dependencies import AuthenticatedUser, get_current_user  # noqa: E402
+from app.db.session import get_db  # noqa: E402
+from app.main import app  # noqa: E402
 
 ALLOWED_ROLES = ("administrador", "profesional", "cliente")
 _DEFAULT_USER_IDS = {

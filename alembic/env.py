@@ -16,9 +16,9 @@ from alembic import context
 # process-level values keep precedence over file values.
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
-from app import models  # noqa: F401
-from app.core.config import settings
-from app.db.base import Base
+from app import models  # noqa: E402, F401
+from app.core.config import settings  # noqa: E402
+from app.db.base import Base  # noqa: E402
 
 config = context.config
 if config.config_file_name is not None:

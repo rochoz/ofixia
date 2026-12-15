@@ -154,11 +154,14 @@ def db_session() -> Generator[Session, None, None]:
     test_engine = create_engine(_TEST_DATABASE_URL, pool_pre_ping=True)
     connection = test_engine.connect()
     transaction = connection.begin()
+    # SAVEPOINT lets service code commit/rollback without breaking the outer
+    # transaction that isolates each test.
     testing_session_local = sessionmaker(
         bind=connection,
         class_=Session,
         autoflush=False,
         autocommit=False,
+        join_transaction_mode="create_savepoint",
     )
     session = testing_session_local()
     try:

@@ -11,7 +11,9 @@ from collections.abc import Callable
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
 
+from app.models import Categoria
 from tests.conftest import SimulatedUser
 
 CATEGORIA_SEED = "Electricidad"
@@ -240,3 +242,66 @@ def test_usuario_inactivo_devuelve_401(
     client_as("administrador", usuario=inactivo)
     response = client_with_db.post("/categorias", json={"nombre": "Inactivo"})
     assert response.status_code == 401
+
+
+def test_patch_renombra_y_desactiva_en_una_sola_solicitud(
+    client_with_db: TestClient,
+    client_as: Callable[..., TestClient],
+    db_session: Session,
+) -> None:
+    """PATCH can rename and deactivate an active category in one request."""
+    client_as("administrador")
+    creada = client_with_db.post(
+        "/categorias", json={"nombre": "Nombre original activo"}
+    )
+    assert creada.status_code == 201
+    categoria_id = creada.json()["id"]
+
+    response = client_with_db.patch(
+        f"/categorias/{categoria_id}",
+        json={"nombre": "Nombre renombrado inactivo", "activa": False},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["id"] == categoria_id
+    assert body["nombre"] == "Nombre renombrado inactivo"
+    assert body["activa"] is False
+
+    persistida = db_session.get(Categoria, categoria_id)
+    assert persistida is not None
+    assert persistida.nombre == "Nombre renombrado inactivo"
+    assert persistida.activa is False
+
+
+def test_patch_desactivar_categoria_ya_inactiva_es_idempotente(
+    client_with_db: TestClient,
+    client_as: Callable[..., TestClient],
+    db_session: Session,
+) -> None:
+    """Deactivating an already inactive category returns 200 and keeps state."""
+    client_as("administrador")
+    creada = client_with_db.post("/categorias", json={"nombre": "Ya inactiva"})
+    assert creada.status_code == 201
+    categoria_id = creada.json()["id"]
+
+    primer_desactivado = client_with_db.patch(
+        f"/categorias/{categoria_id}", json={"activa": False}
+    )
+    assert primer_desactivado.status_code == 200
+    assert primer_desactivado.json()["activa"] is False
+
+    response = client_with_db.patch(
+        f"/categorias/{categoria_id}", json={"activa": False}
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["id"] == categoria_id
+    assert body["nombre"] == "Ya inactiva"
+    assert body["activa"] is False
+
+    persistida = db_session.get(Categoria, categoria_id)
+    assert persistida is not None
+    assert persistida.nombre == "Ya inactiva"
+    assert persistida.activa is False

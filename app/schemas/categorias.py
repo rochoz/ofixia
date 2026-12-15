@@ -48,7 +48,11 @@ class CategoriaUpdate(BaseModel):
 
     @model_validator(mode="after")
     def at_least_one_field(self) -> "CategoriaUpdate":
-        """A PATCH body must change something."""
+        """A PATCH body must change something and must not use explicit nulls."""
+        if "nombre" in self.model_fields_set and self.nombre is None:
+            raise ValueError("El nombre no puede ser null")
+        if "activa" in self.model_fields_set and self.activa is None:
+            raise ValueError("El campo activa no puede ser null")
         if self.nombre is None and self.activa is None:
             raise ValueError("Debe indicar al menos un campo a modificar")
         return self

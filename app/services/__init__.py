@@ -1,1 +1,1 @@
-"""Logica de negocio separada de los endpoints HTTP."""
+"""Business-logic services for Ofixia modules."""

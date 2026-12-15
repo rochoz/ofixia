@@ -75,15 +75,20 @@ def editar_servicio(
     Missing and foreign services both answer 404 with the same body so the
     existence of other professionals' services is not revealed.
     """
+    update_kwargs = {
+        "titulo": body.titulo,
+        "descripcion": body.descripcion,
+        "categoria_id": body.categoria_id,
+    }
+    if "condiciones" in body.model_fields_set:
+        update_kwargs["condiciones"] = body.condiciones
+
     try:
         return update_servicio_service(
             db,
             usuario_id=user.id,
             servicio_id=servicio_id,
-            titulo=body.titulo,
-            descripcion=body.descripcion,
-            condiciones=body.condiciones,
-            categoria_id=body.categoria_id,
+            **update_kwargs,
         )
     except ServicioNoEncontradoError:
         raise HTTPException(

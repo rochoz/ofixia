@@ -80,21 +80,14 @@ class ServicioUpdate(BaseModel):
 
     @model_validator(mode="after")
     def at_least_one_field(self) -> "ServicioUpdate":
-        """A PATCH body must change something and must not use explicit nulls."""
+        """A PATCH body must include at least one allowed field."""
         if "titulo" in self.model_fields_set and self.titulo is None:
             raise ValueError("El título no puede ser null")
         if "descripcion" in self.model_fields_set and self.descripcion is None:
             raise ValueError("La descripción no puede ser null")
-        if "condiciones" in self.model_fields_set and self.condiciones is None:
-            raise ValueError("El campo condiciones no puede ser null")
         if "categoria_id" in self.model_fields_set and self.categoria_id is None:
             raise ValueError("El campo categoria_id no puede ser null")
-        if (
-            self.titulo is None
-            and self.descripcion is None
-            and self.condiciones is None
-            and self.categoria_id is None
-        ):
+        if not self.model_fields_set:
             raise ValueError("Debe indicar al menos un campo a modificar")
         return self
 

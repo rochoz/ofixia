@@ -295,6 +295,63 @@ def test_patch_edita_servicio_propio(
     assert persistido.condiciones == "Incluye materiales"
 
 
+def test_patch_condiciones_omitido_conserva_valor(
+    client_with_db: TestClient,
+    client_as: Callable[..., TestClient],
+    db_session: Session,
+) -> None:
+    """Omitting condiciones keeps the nullable column unchanged."""
+    servicio = _servicio_de_otro_profesional(db_session)
+    servicio.condiciones = "Condiciones originales"
+    db_session.flush()
+
+    _como_profesional(client_as, servicio.perfil.usuario)
+    response = client_with_db.patch(
+        f"/servicios/{servicio.id}", json={"titulo": "Título actualizado"}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["condiciones"] == "Condiciones originales"
+
+
+def test_patch_condiciones_null_elimina_valor(
+    client_with_db: TestClient,
+    client_as: Callable[..., TestClient],
+    db_session: Session,
+) -> None:
+    """An explicit null clears condiciones."""
+    servicio = _servicio_de_otro_profesional(db_session)
+    servicio.condiciones = "Condiciones originales"
+    db_session.flush()
+
+    _como_profesional(client_as, servicio.perfil.usuario)
+    response = client_with_db.patch(
+        f"/servicios/{servicio.id}", json={"condiciones": None}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["condiciones"] is None
+    db_session.expire_all()
+    assert db_session.get(Servicio, servicio.id).condiciones is None
+
+
+def test_patch_condiciones_valido_actualiza_valor(
+    client_with_db: TestClient,
+    client_as: Callable[..., TestClient],
+    db_session: Session,
+) -> None:
+    """A non-blank condiciones string replaces the previous value."""
+    servicio = _servicio_de_otro_profesional(db_session)
+
+    _como_profesional(client_as, servicio.perfil.usuario)
+    response = client_with_db.patch(
+        f"/servicios/{servicio.id}", json={"condiciones": "  Nueva condición  "}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["condiciones"] == "Nueva condición"
+
+
 def test_patch_servicio_ajeno_devuelve_404(
     client_with_db: TestClient,
     client_as: Callable[..., TestClient],
@@ -401,7 +458,6 @@ def test_patch_cambia_a_categoria_inexistente_devuelve_404(
         {"titulo": ""},
         {"descripcion": "  "},
         {"categoria_id": None},
-        {"condiciones": None},
         {"condiciones": "   "},
         {"activo": True},
         {"perfil_id": 7},

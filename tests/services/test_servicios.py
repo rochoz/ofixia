@@ -194,6 +194,34 @@ def test_update_servicio_propio_aplica_solo_campos_enviados(
     assert persistido.titulo == "Título nuevo"
 
 
+def test_update_servicio_condiciones_null_limpia_valor(
+    db_session: Session,
+) -> None:
+    """An explicit None clears condiciones, unlike an omitted argument."""
+    perfil = _perfil_propio(db_session)
+    categoria = crear_categoria(db_session)
+    servicio = create_servicio(
+        db_session,
+        usuario_id=perfil.usuario_id,
+        titulo="Título",
+        descripcion="Descripción",
+        condiciones="Condiciones originales",
+        categoria_id=categoria.id,
+    )
+
+    actualizado = update_servicio(
+        db_session,
+        usuario_id=perfil.usuario_id,
+        servicio_id=servicio.id,
+        condiciones=None,
+    )
+
+    assert actualizado.condiciones is None
+    persistido = db_session.get(Servicio, servicio.id)
+    assert persistido is not None
+    assert persistido.condiciones is None
+
+
 def test_update_servicio_ajeno_lanza_mismo_error_que_inexistente(
     db_session: Session,
 ) -> None:

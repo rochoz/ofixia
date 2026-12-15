@@ -15,6 +15,8 @@ from sqlalchemy.orm import Session
 
 from app.models import Categoria, PerfilProfesional, Servicio
 
+_CONDICIONES_NO_ENVIADAS = object()
+
 
 class ServicioNoEncontradoError(Exception):
     """Raised when a service does not exist or is not owned by the caller."""
@@ -96,14 +98,16 @@ def update_servicio(
     servicio_id: int,
     titulo: str | None = None,
     descripcion: str | None = None,
-    condiciones: str | None = None,
     categoria_id: int | None = None,
+    condiciones: str | None | object = _CONDICIONES_NO_ENVIADAS,
 ) -> Servicio:
     """Edit fields of a service owned by the caller.
 
-    ``None`` means "field not provided": the schema rejects explicit nulls
-    and requires at least one field, so ``None`` never clears a value. A
-    missing service and a service owned by another professional both raise
+    ``condiciones`` uses an internal sentinel to distinguish an omitted field
+    from an explicit ``None``; the latter clears the nullable column. Other
+    ``None`` values mean "field not provided" because their schema validation
+    rejects explicit nulls. A missing service and a service owned by another
+    professional both raise
     ``ServicioNoEncontradoError`` so the API answers 404 and the existence of
     foreign resources stays hidden. When ``categoria_id`` changes, the new
     category must exist and be active; validation happens before mutating, so
@@ -122,7 +126,7 @@ def update_servicio(
         servicio.titulo = titulo
     if descripcion is not None:
         servicio.descripcion = descripcion
-    if condiciones is not None:
+    if condiciones is not _CONDICIONES_NO_ENVIADAS:
         servicio.condiciones = condiciones
     if categoria_id is not None:
         servicio.categoria_id = categoria_id

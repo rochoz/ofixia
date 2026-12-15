@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     project_name: str = "Bootcamp Python Backend API"
     project_description: str = "Base técnica inicial para el proyecto final."
     database_url: str
+    test_database_url: str | None = None
     secret_key: str
     algorithm: Literal["HS256"] = "HS256"
     access_token_expire_minutes: int = Field(default=60, gt=0)

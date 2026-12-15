@@ -134,7 +134,7 @@ def test_isolated_test_db_guard_rejects_same_database() -> None:
 
 
 def test_isolated_test_db_guard_allows_different_port() -> None:
-    """Guard allows an isolated PostgreSQL instance such as port 5433."""
+    """Guard allows an isolated PostgreSQL instance such as port 5434."""
     dev_url = "postgresql+psycopg://app:secret@localhost:5432/app"
-    test_url = "postgresql+psycopg://app:secret@localhost:5433/app"
+    test_url = "postgresql+psycopg://app:secret@localhost:5434/app"
     _assert_isolated_test_db(test_url, dev_url)

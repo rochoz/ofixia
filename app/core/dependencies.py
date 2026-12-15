@@ -1,20 +1,23 @@
-"""FastAPI dependencies for authentication and role authorization."""
+"""Dependencias de FastAPI para autenticacion y autorizacion por rol."""
 
 from collections.abc import Callable
 from typing import Annotated, Protocol
 
+import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
+from app.core.security import decode_access_token
 from app.db.session import get_db
+from app.models.usuario import Usuario
 
 
 class AuthenticatedUser(Protocol):
-    """Shape returned by get_current_user.
+    """Forma que devuelve get_current_user.
 
-    The real SQLAlchemy Usuario model satisfies this shape. A Protocol is used
-    while the model is not merged, so this module does not import it yet.
+    El modelo Usuario la cumple. Se mantiene para tipar los fixtures y las
+    funciones que no necesitan la clase concreta.
     """
 
     id: int
@@ -23,43 +26,55 @@ class AuthenticatedUser(Protocol):
     activo: bool
 
 
-# auto_error=False lets us answer 401 (instead of FastAPI 0.115's default 403)
-# when the Authorization header is missing.
+# auto_error=False permite responder 401: FastAPI 0.115 devuelve 403 cuando
+# falta el header Authorization.
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
-def get_current_user(
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
-    db: Annotated[Session, Depends(get_db)],
-) -> AuthenticatedUser:
-    """Return the user identified by the bearer token.
-
-    STUB: real JWT validation arrives in task 4.1. Until then every call is
-    rejected with 401 so protected routes are never open by accident.
-    Tests replace this dependency through app.dependency_overrides.
-    """
-    raise HTTPException(
+def invalid_token_error() -> HTTPException:
+    """Arma el 401 que se usa ante cualquier token ausente o invalido."""
+    return HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Token inválido o vencido",
         headers={"WWW-Authenticate": "Bearer"},
     )
 
 
+def get_current_user(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+    db: Annotated[Session, Depends(get_db)],
+) -> Usuario:
+    """Devuelve el usuario activo identificado por el token Bearer.
+
+    Responde 401 si falta el token, si es invalido o vencio, o si el
+    usuario ya no existe o esta desactivado.
+    """
+    if credentials is None:
+        raise invalid_token_error()
+
+    try:
+        claims = decode_access_token(credentials.credentials)
+        user_id = int(claims["sub"])
+    except (jwt.InvalidTokenError, KeyError, TypeError, ValueError):
+        raise invalid_token_error() from None
+
+    user = db.get(Usuario, user_id)
+    if user is None or not user.activo:
+        raise invalid_token_error()
+    return user
+
+
 def require_role(*allowed_roles: str) -> Callable[..., AuthenticatedUser]:
-    """Build a dependency that only allows active users with the given roles."""
+    """Construye una dependencia que solo permite los roles indicados."""
     if not allowed_roles:
         raise ValueError("require_role requiere al menos un rol permitido")
 
     def check_role(
         current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
     ) -> AuthenticatedUser:
-        """Reject inactive users with 401 and unauthorized roles with 403."""
+        """Rechaza usuarios inactivos con 401 y roles no permitidos con 403."""
         if not current_user.activo:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Token inválido o vencido",
-                headers={"WWW-Authenticate": "Bearer"},
-            )
+            raise invalid_token_error()
         if current_user.rol not in allowed_roles:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -74,15 +89,11 @@ def ensure_owner(
     current_user: AuthenticatedUser,
     owner_id: int,
 ) -> None:
-    """Verify that the authenticated user owns the target resource.
+    """Verifica que el usuario autenticado sea dueno del recurso.
 
-    STUB: ownership enforcement is not implemented yet. Per
-    docs/contratos-seguridad.md, resources owned by another user return 404
-    when their existence must be hidden, and 403 when the authenticated user
-    lacks the required role or permission without hiding existence. This stub
-    performs no database queries and must not be treated as an active security
-    control.
+    STUB: la propiedad se valida en cada endpoint. No consulta la base ni
+    autoriza todavia, asi que no es un control de seguridad activo.
     """
     raise NotImplementedError(
-        "ensure_owner is a contract stub pending functional implementation."
+        "ensure_owner es un stub de contrato pendiente de implementacion."
     )

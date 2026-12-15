@@ -250,6 +250,8 @@ def db_session(test_engine: Engine) -> Generator[Session, None, None]:
     """
     connection = test_engine.connect()
     transaction = connection.begin()
+    # SAVEPOINT lets service code commit/rollback without breaking the outer
+    # transaction that isolates each test.
     session = Session(
         bind=connection,
         join_transaction_mode="create_savepoint",

@@ -4,7 +4,7 @@ Acuerdos conocidos según Roadmap MVP v3.0, SRS, `AGENTS.md` y las guías de tar
 
 ## Estado real y estructura
 
-El repositorio contiene `app/main.py`, `app/core/`, `app/db/` y los paquetes `app/models/`, `app/schemas/` y `app/routers/`; estos últimos son actualmente esqueleto. `app/services/` y las pruebas por módulo están previstas, pero todavía no existen. Respetar la estructura real y no duplicar responsabilidades.
+El repositorio contiene `app/main.py`, `app/core/`, `app/db/` y los paquetes `app/models/`, `app/schemas/`, `app/routers/` y `app/services/`. Respetar la estructura real y no duplicar responsabilidades.
 
 ## Responsables y coordinación
 
@@ -52,9 +52,28 @@ No modificar otros aspectos del modelo ni inferir atributos, claves o restriccio
 - Los modelos representan entidades y relaciones persistentes; no dependen de HTTP.
 - Los servicios concentran operaciones y reglas de negocio; no definen endpoints ni dependen de routers.
 - Un módulo no debe importar directamente el router de otro módulo. Evitar dependencias circulares.
-- `app/services/` es estructura prevista y todavía no existe en el repositorio.
+- `app/services/` contiene operaciones y reglas de negocio de los módulos implementados.
 
-Siguen **PENDIENTES DE DEFINICIÓN** los prefijos y nombres de rutas, métodos HTTP, firmas de servicios, schemas y convenciones de nombres aún no aprobados, formato de errores y respuestas no acordado, y patrón de acceso a sesiones o repositorios desde servicios. Respetar la estructura real; no crear repositorios, abstracciones ni patrones arquitectónicos nuevos.
+Continúan **PENDIENTES DE DEFINICIÓN** los prefijos y nombres de rutas, métodos HTTP, firmas de servicios, schemas y convenciones de nombres aún no aprobados, formato de errores y respuestas no acordado, y patrón de acceso a sesiones o repositorios desde servicios. La excepción confirmada para RF-06 se documenta a continuación. Respetar la estructura real; no crear repositorios, abstracciones ni patrones arquitectónicos nuevos.
+
+### Contrato confirmado: RF-06
+
+La decisión de adoptar `POST /solicitudes` es una definición técnica aprobada para completar el contrato pendiente de RF-06. No constituye una especificación adicional del SRS ni del Roadmap.
+
+| Elemento | Contrato |
+|---|---|
+| Método y ruta | `POST /solicitudes` |
+| Operación | Crear una solicitud de presupuesto |
+| Autenticación y rol | Usuario autenticado mediante el mecanismo existente; rol `cliente` |
+| Entrada | `SolicitudCreate`: `servicio_id` y `mensaje` |
+| Campos no aceptados | `cliente_id`, `estado` y cualquier campo adicional |
+| Identidad del cliente | Se obtiene del usuario autenticado; no se acepta desde el body |
+| Condición del servicio | Debe existir y estar activo |
+| Estado inicial | `pendiente`, fijado por el servidor |
+| Éxito | `201 Created`, respuesta `SolicitudResponse` |
+| Errores | `401` autenticación ausente o inválida; `403` rol incorrecto; `404` servicio inexistente o inactivo; `422` payload inválido o campos adicionales |
+
+El router conserva la interfaz HTTP y delega la creación, validación del servicio y transacción a `app/services/solicitudes.py`.
 
 ## Autenticación, autorización y propiedad
 

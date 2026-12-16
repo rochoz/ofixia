@@ -174,7 +174,7 @@ Las rutas HTTP que aún no fueron acordadas en el contrato de su módulo se iden
 | Crear/editar perfil profesional (RF-03) — *ruta pendiente* | Sí | `profesional` | Solo perfil propio (`usuario_id == current_user.id`). No puede modificar `rol` ni `activo`. | N/A | Auth: **401**; rol: **403**; propiedad: **404** (ocultamiento); inexistente: **404**. |
 | Publicar/editar/desactivar servicio (RF-04) — *ruta pendiente* | Sí | `profesional` | Solo servicio del perfil propio | N/A | Auth: **401**; rol: **403**; propiedad: **404** (ocultamiento); inexistente: **404**. |
 | Buscar servicios y ver valoraciones (RF-05) — *ruta pendiente* | Sí | Cualquier rol autenticado | N/A | Solo servicios activos (según SRS/Roadmap) | Auth: **401**. |
-| Solicitar presupuesto (RF-06) — *ruta pendiente* | Sí | `cliente` | Solicitud creada para el usuario autenticado | Servicio activo | Auth: **401**; rol: **403**; inexistente: **404**. |
+| `POST /solicitudes` (RF-06) | Sí | `cliente` | Solicitud creada para el usuario autenticado | Servicio activo | Auth: **401**; rol: **403**; inexistente o inactivo: **404**; payload inválido o campos adicionales: **422**. |
 | **Solicitud (1):** Responder solicitud con monto y fecha opcional (RF-07) — *ruta pendiente* | Sí | `profesional` | Solo profesional dueño del servicio (`servicio.perfil.usuario_id == current_user.id`) | `estado == "pendiente"` (transición a `presupuestada`) | Auth: **401**; rol: **403**; propiedad: **404** (ocultamiento); estado inválido: **409**; inexistente: **404**. |
 | **Solicitud (2):** Aceptar o rechazar presupuesto (RF-08) — *ruta pendiente* | Sí | `cliente` | Solo cliente creador (`solicitud.cliente_id == current_user.id`) | `estado == "presupuestada"` (transición a `aceptada` o `rechazada`) | Auth: **401**; rol: **403**; propiedad: **404** (ocultamiento); estado inválido: **409**; inexistente: **404**. |
 | **Solicitud (3):** Finalizar solicitud (RF-08) — *ruta pendiente* | Sí | `profesional` | Solo profesional dueño del servicio (`servicio.perfil.usuario_id == current_user.id`) | `estado == "aceptada"` (transición a `finalizada`) | Auth: **401**; rol: **403**; propiedad: **404** (ocultamiento); estado inválido: **409**; inexistente: **404**. |
@@ -206,7 +206,7 @@ Autorización por rol no reemplaza autorización por propiedad: cada endpoint qu
 | Registro del limiter y del router en `app/main.py` (`app.state.limiter`, handler de 429, `include_router`) | Santiago / Michel | Se integra en 4.2/4.3. |
 | Política ante recurso existente perteneciente a otro usuario | Equipo | **Adoptada:** **404** cuando sea necesario ocultar su existencia; **403** para falta de rol/permiso cuando no corresponda ocultar existencia. |
 | Implementación final y adopción del helper `ensure_owner` (o validación por servicio) | Michel / dueños de módulo | **Pendiente de aprobación.** |
-| Rutas HTTP concretas de los módulos fuera de `/registro` y `/login` | Responsables de cada módulo (`docs/contratos-modulos.md`) | **Pendiente de definición.** |
+| Rutas HTTP concretas de los módulos fuera de `/registro` y `/login` | Responsables de cada módulo (`docs/contratos-modulos.md`) | **Pendiente de definición**, excepto `POST /solicitudes` (RF-06), formalizado en el contrato de módulos. |
 
 ## 12. Responsabilidades
 

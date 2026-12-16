@@ -29,6 +29,46 @@ La responsabilidad funcional identifica quién desarrolla el módulo. La coordin
 | `app/db/`, `alembic/` | Base de datos, sesiones y migraciones. | Santiago coordina. Una persona genera migraciones sobre la rama integrada; revisar heads y no editar una migración compartida sin coordinación. |
 | `tests/` | Pruebas de módulo e integración. | Santiago coordina `tests/conftest.py` y fixtures compartidos; avisar antes de cambios. |
 
+## Contrato implementado: servicios (RF-04, parte 1, tarea 3.10)
+
+Este contrato cubre únicamente la publicación y edición de servicios propios.
+La desactivación de servicios pertenece a una operación posterior y permanece
+pendiente.
+
+### `POST /servicios`
+
+- Requiere autenticación y rol `profesional`.
+- Acepta `titulo`, `descripcion`, `condiciones` y `categoria_id`.
+- `titulo` y `descripcion` no pueden estar vacíos; `condiciones` puede ser
+  `null`, pero no una cadena vacía o solo espacios.
+- El propietario se obtiene del usuario autenticado y su perfil profesional;
+  `perfil_id` no se acepta en el body. El servicio se crea activo y `activo`
+  tampoco se acepta en el body.
+- La categoría debe existir y estar activa. La categoría inexistente responde
+  `404`; una categoría inactiva responde `409`.
+- Responde `201` con la representación pública del servicio.
+
+### `PATCH /servicios/{id}`
+
+- Requiere autenticación y rol `profesional`.
+- Solo acepta `titulo`, `descripcion`, `condiciones` y `categoria_id`; rechaza
+  campos extra, incluido `activo` o `perfil_id`. El body no puede ser vacío.
+- Los campos omitidos conservan su valor. `condiciones` enviado como `null`
+  limpia la columna; un string no vacío lo actualiza; una cadena vacía o solo
+  espacios responde `422`. Los restantes campos mantienen sus validaciones.
+- El propietario se determina desde el usuario autenticado y la relación
+  servicio → perfil profesional → usuario; no se toma de identificadores del
+  body.
+- Un servicio inexistente o ajeno responde exactamente con el mismo `404` y
+  detalle (`Servicio no encontrado`), ocultando la existencia del recurso ajeno.
+- Si se modifica `categoria_id`, la nueva categoría debe existir y estar
+  activa (`404` si no existe, `409` si está inactiva). Si la categoría original
+  se desactiva después, se pueden editar otros campos sin cambiarla.
+- Responde `200` con la representación pública del servicio.
+
+Los errores de autenticación y autorización son `401` y `403`,
+respectivamente; los errores de validación del body son `422`.
+
 ## Modelo y relaciones
 
 El SRS define Usuario, PerfilProfesional, Categoria, Servicio, Solicitud y Valoracion. Las relaciones acordadas son:
@@ -54,7 +94,13 @@ No modificar otros aspectos del modelo ni inferir atributos, claves o restriccio
 - Un módulo no debe importar directamente el router de otro módulo. Evitar dependencias circulares.
 - `app/services/` contiene operaciones y reglas de negocio de los módulos implementados.
 
-Continúan **PENDIENTES DE DEFINICIÓN** los prefijos y nombres de rutas, métodos HTTP, firmas de servicios, schemas y convenciones de nombres aún no aprobados, formato de errores y respuestas no acordado, y patrón de acceso a sesiones o repositorios desde servicios. La excepción confirmada para RF-06 se documenta a continuación. Respetar la estructura real; no crear repositorios, abstracciones ni patrones arquitectónicos nuevos.
+Para los módulos aún no implementados continúan **PENDIENTES DE DEFINICIÓN** los
+prefijos y nombres de rutas, métodos HTTP, firmas de servicios, schemas y
+convenciones de nombres aún no aprobados, formatos de errores y respuestas no
+acordados, y el patrón de acceso a sesiones o repositorios desde servicios. La
+excepción confirmada para RF-06 se documenta a continuación. Respetar la
+estructura real; no crear repositorios, abstracciones ni patrones
+arquitectónicos nuevos.
 
 ### Contrato confirmado: RF-06
 

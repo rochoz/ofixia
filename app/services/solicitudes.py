@@ -2,16 +2,21 @@
 
 from __future__ import annotations
 
+from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.models import Servicio, Solicitud
+from app.models import PerfilProfesional, Servicio, Solicitud
 
 ESTADO_INICIAL = "pendiente"
 
 
 class ServicioNoDisponibleError(Exception):
     """Raised when the requested service does not exist or is inactive."""
+
+
+class SolicitudNoEncontradaError(Exception):
+    """La solicitud no existe o no pertenece al usuario."""
 
 
 def crear_solicitud(
@@ -43,4 +48,48 @@ def crear_solicitud(
         db.rollback()
         raise
     db.refresh(solicitud)
+    return solicitud
+
+
+def listar_solicitudes_propias(
+    db: Session,
+    *,
+    usuario_id: int,
+    rol: str,
+) -> list[Solicitud]:
+    """Devuelve las solicitudes del usuario segun su rol.
+
+    El cliente ve las que creo; el profesional, las recibidas en sus servicios.
+    """
+    query = select(Solicitud).order_by(Solicitud.id.desc())
+    if rol == "cliente":
+        query = query.where(Solicitud.cliente_id == usuario_id)
+    else:
+        query = (
+            query.join(Solicitud.servicio)
+            .join(Servicio.perfil)
+            .where(PerfilProfesional.usuario_id == usuario_id)
+        )
+    return list(db.scalars(query).all())
+
+
+def obtener_solicitud_propia(
+    db: Session,
+    *,
+    solicitud_id: int,
+    usuario_id: int,
+    rol: str,
+) -> Solicitud:
+    """Devuelve una solicitud del usuario o lanza SolicitudNoEncontradaError."""
+    solicitud = db.get(Solicitud, solicitud_id)
+    if solicitud is None:
+        raise SolicitudNoEncontradaError
+
+    if rol == "cliente":
+        es_propia = solicitud.cliente_id == usuario_id
+    else:
+        es_propia = solicitud.servicio.perfil.usuario_id == usuario_id
+
+    if not es_propia:
+        raise SolicitudNoEncontradaError
     return solicitud

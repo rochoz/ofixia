@@ -121,6 +121,25 @@ La decisión de adoptar `POST /solicitudes` es una definición técnica aprobada
 
 El router conserva la interfaz HTTP y delega la creación, validación del servicio y transacción a `app/services/solicitudes.py`.
 
+### Contrato implementado: RF-07
+
+| Elemento | Contrato |
+|---|---|
+| Método y ruta | `PATCH /solicitudes/{solicitud_id}/presupuesto` |
+| Operación | Responder una solicitud pendiente con monto y fecha de reunión opcional |
+| Autenticación y rol | Usuario autenticado mediante el mecanismo existente; rol `profesional` |
+| Entrada | `SolicitudPresupuesto`: `monto_presupuesto` (obligatorio) y `fecha_reunion` (opcional, nullable) |
+| Validaciones | `monto_presupuesto` > 0, `Decimal(12,2)` (máximo 12 dígitos totales y 2 decimales); `extra="forbid"`; `fecha_reunion` acepta datetime válido, se omite o se envía `null` (se persiste `null`) |
+| Identidad del profesional | Se obtiene del usuario autenticado; no se acepta desde el body |
+| Propiedad | La solicitud debe pertenecer a un servicio cuyo perfil sea del usuario autenticado (`solicitud.servicio.perfil.usuario_id == current_user.id`) |
+| Ocultamiento | Solicitud inexistente o ajena responde `404` con el mismo detalle (`Solicitud no encontrada`) |
+| Precondición / transición | Estado actual `pendiente`; transición válida `pendiente -> presupuestada` mediante `validar_transicion()` (`app/services/transiciones.py`) |
+| Efectos | Persiste `monto_presupuesto`, persiste `fecha_reunion` (o `null`), cambia estado a `presupuestada`, devuelve `SolicitudResponse` |
+| Éxito | `200 OK`, respuesta `SolicitudResponse` |
+| Errores | `401` no autenticado/inactivo; `403` rol incorrecto; `404` solicitud inexistente o ajena; `409` estado incompatible/transición inválida; `422` payload inválido |
+
+El router conserva la interfaz HTTP y delega la validación de propiedad, transición y transacción a `app/services/solicitudes.py`.
+
 ## Autenticación, autorización y propiedad
 
 La autenticación identifica al usuario. La autorización por rol determina qué operaciones puede realizar. La autorización por propiedad determina si puede operar sobre un recurso concreto. El rol por sí solo no concede acceso a recursos ajenos.

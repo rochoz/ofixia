@@ -1,4 +1,4 @@
-"""Service domain operations for RF-04 (task 3.10).
+"""Service domain operations for RF-04 (tasks 3.10 and 4.4).
 
 This module owns ORM access and transaction boundaries for services.
 Routers call these functions and translate domain errors to HTTP responses.
@@ -131,6 +131,40 @@ def update_servicio(
     if categoria_id is not None:
         servicio.categoria_id = categoria_id
 
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    db.refresh(servicio)
+    return servicio
+
+
+def deactivate_servicio(
+    db: Session,
+    *,
+    usuario_id: int,
+    rol: str,
+    servicio_id: int,
+) -> Servicio:
+    """Deactivate a service (never deletes the row).
+
+    The administrator may deactivate any service; any other role only a
+    service owned by its own professional profile. A missing service and a
+    service owned by another professional both raise
+    ``ServicioNoEncontradoError`` so the API answers 404 with the same body
+    and the existence of foreign resources stays hidden. Deactivating an
+    already inactive service is idempotent: the row is committed unchanged
+    and returned. Commits and refreshes on success; rolls back and re-raises
+    on commit failures.
+    """
+    servicio = db.get(Servicio, servicio_id)
+    if servicio is None:
+        raise ServicioNoEncontradoError
+    if rol != "administrador" and servicio.perfil.usuario_id != usuario_id:
+        raise ServicioNoEncontradoError
+
+    servicio.activo = False
     try:
         db.commit()
     except Exception:

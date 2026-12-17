@@ -46,7 +46,8 @@ class ServicioCreate(BaseModel):
 class ServicioUpdate(BaseModel):
     """Body of PATCH /servicios/{id}: partial edit of an owned service.
 
-    ``activo`` is intentionally absent: deactivation belongs to task 4.4.
+    ``activo`` is intentionally absent: deactivation lives in its own
+    endpoint (``PATCH /servicios/{id}/desactivar``, task 4.4).
     """
 
     model_config = ConfigDict(extra="forbid")

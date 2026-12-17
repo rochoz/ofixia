@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
 
 
 class ValoracionCreate(BaseModel):
@@ -14,7 +14,8 @@ class ValoracionCreate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    puntaje: int = Field(ge=1, le=5)
+    # StrictInt: rechaza booleanos (true no se convierte en 1) y textos como "5".
+    puntaje: StrictInt = Field(ge=1, le=5)
     comentario: str | None = None
 
     @field_validator("comentario")

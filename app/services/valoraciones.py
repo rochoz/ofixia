@@ -11,6 +11,8 @@ from app.models import Solicitud, Valoracion
 from app.services.solicitudes import SolicitudNoEncontradaError
 
 ESTADO_VALORABLE = "finalizada"
+# Nombre que PostgreSQL asigna a UniqueConstraint("solicitud_id") en la migración inicial.
+UNICIDAD_SOLICITUD = "valoraciones_solicitud_id_key"
 
 
 class SolicitudNoFinalizadaError(Exception):
@@ -57,12 +59,21 @@ def valorar_solicitud(
     db.add(valoracion)
     try:
         db.commit()
-    except IntegrityError:
-        # Two simultaneous ratings: the unique constraint rejects the second.
+    except IntegrityError as exc:
         db.rollback()
-        raise ValoracionDuplicadaError from None
+        # Only the unique constraint on solicitud_id means "already rated"
+        # (two simultaneous ratings). Any other integrity error is re-raised.
+        if _restriccion_violada(exc) == UNICIDAD_SOLICITUD:
+            raise ValoracionDuplicadaError from None
+        raise
     except SQLAlchemyError:
         db.rollback()
         raise
     db.refresh(valoracion)
     return valoracion
+
+
+def _restriccion_violada(exc: IntegrityError) -> str | None:
+    """Return the name of the constraint reported by PostgreSQL, if any."""
+    diag = getattr(exc.orig, "diag", None)
+    return getattr(diag, "constraint_name", None)

@@ -9,10 +9,13 @@ pruebas no dependen de las rutas de RF-07 y RF-08.
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -23,6 +26,7 @@ from app.models import (
     Usuario,
     Valoracion,
 )
+from app.services.valoraciones import ValoracionDuplicadaError, valorar_solicitud
 from tests.conftest import SimulatedUser
 
 
@@ -200,6 +204,22 @@ def test_puntaje_fuera_de_rango_devuelve_422(
     assert response.status_code == 422
 
 
+@pytest.mark.parametrize("puntaje", [True, False, "5", 4.5])
+def test_puntaje_que_no_es_entero_devuelve_422(
+    puntaje: object,
+    client_with_db: TestClient,
+    client_as: Callable[..., TestClient],
+    db_session: Session,
+) -> None:
+    cliente = como_cliente(db_session, client_as)
+    solicitud = crear_solicitud(db_session, cliente)
+
+    response = client_with_db.post(url(solicitud.id), json={"puntaje": puntaje})
+
+    assert response.status_code == 422
+    assert db_session.get(Solicitud, solicitud.id).valoracion is None
+
+
 def test_campos_extra_devuelven_422(
     client_with_db: TestClient,
     client_as: Callable[..., TestClient],
@@ -232,3 +252,50 @@ def test_profesional_no_puede_valorar_403(
 def test_sin_token_devuelve_401(client: TestClient) -> None:
     response = client.post(url(1), json={"puntaje": 5})
     assert response.status_code == 401
+
+
+# Errores de integridad en el servicio: solo la unicidad de solicitud_id
+# significa "ya valorada"; cualquier otro error no se oculta.
+
+
+def test_unicidad_de_solicitud_se_traduce_a_duplicada(db_session: Session) -> None:
+    """Simula dos valoraciones simultáneas: la segunda choca con la unicidad."""
+    cliente = crear_usuario(db_session, "cliente")
+    solicitud = crear_solicitud(db_session, cliente)
+    assert solicitud.valoracion is None  # el servicio verá "sin valoración"
+    db_session.execute(
+        insert(Valoracion).values(
+            solicitud_id=solicitud.id, puntaje=4, fecha=solicitud_fecha()
+        )
+    )
+
+    with pytest.raises(ValoracionDuplicadaError):
+        valorar_solicitud(
+            db_session,
+            cliente_id=cliente.id,
+            solicitud_id=solicitud.id,
+            puntaje=5,
+            comentario=None,
+        )
+
+
+def test_otro_error_de_integridad_no_se_oculta(db_session: Session) -> None:
+    """Un puntaje inválido que llega a la base viola el CHECK, no la unicidad."""
+    cliente = crear_usuario(db_session, "cliente")
+    solicitud = crear_solicitud(db_session, cliente)
+
+    with pytest.raises(IntegrityError) as error:
+        valorar_solicitud(
+            db_session,
+            cliente_id=cliente.id,
+            solicitud_id=solicitud.id,
+            puntaje=7,
+            comentario=None,
+        )
+
+    assert not isinstance(error.value, ValoracionDuplicadaError)
+    assert "ck_valoraciones_puntaje_rango" in str(error.value)
+
+
+def solicitud_fecha() -> datetime:
+    return datetime.now(UTC)

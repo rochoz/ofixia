@@ -1,4 +1,4 @@
-"""Service domain operations for RF-04 (task 3.10).
+"""Service domain operations for RF-04 (task 3.10) and RF-05 search (task 4.9).
 
 This module owns ORM access and transaction boundaries for services.
 Routers call these functions and translate domain errors to HTTP responses.
@@ -10,7 +10,7 @@ forging identifiers in the body or the path.
 
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import Categoria, PerfilProfesional, Servicio
@@ -138,3 +138,39 @@ def update_servicio(
         raise
     db.refresh(servicio)
     return servicio
+
+
+def search_servicios(
+    db: Session,
+    *,
+    categoria_id: int | None = None,
+    localidad: str | None = None,
+) -> list[Servicio]:
+    """Return active services matching the optional RF-05 filters.
+
+    Only services with ``activo = true`` are considered (Roadmap 4.9). The
+    filters combine: ``categoria_id`` compares against the service category and
+    ``localidad`` compares case-insensitively against the owning professional
+    profile's text. Profiles without ``localidad`` never match a localidad
+    filter because ``NULL`` never compares equal.
+
+    Services belonging to an inactive category are still listed: no source
+    defines an automatic hiding rule for that case (see
+    ``docs/contrato-categoria.md``, pending decision A2).
+
+    Read-only operation: it never commits. A missing category simply yields an
+    empty result because the parameters are filters, not resources to fetch.
+    """
+    stmt = select(Servicio).where(Servicio.activo.is_(True))
+
+    if categoria_id is not None:
+        stmt = stmt.where(Servicio.categoria_id == categoria_id)
+
+    if localidad is not None:
+        normalized = localidad.strip().lower()
+        stmt = stmt.join(Servicio.perfil).where(
+            func.lower(PerfilProfesional.localidad) == normalized
+        )
+
+    stmt = stmt.order_by(Servicio.id)
+    return list(db.scalars(stmt).all())

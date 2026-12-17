@@ -1,17 +1,20 @@
-"""Service endpoints for RF-04 (publish and edit own services, task 3.10).
+"""Service endpoints for RF-04 (publish and edit own services, task 3.10) and
+RF-05 (search active services by category and locality, task 4.9).
 
 Route paths, status codes and error messages follow the module contract
 approved for this task and the security/authorization rules in
-``docs/contratos-seguridad.md`` (role: ``profesional``; ownership: only the
-caller's own profile; foreign or missing resources answer 404).
+``docs/contratos-seguridad.md`` (RF-04: role ``profesional``; RF-05: any
+authenticated role; ownership: only the caller's own profile; foreign or
+missing resources answer 404).
 """
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import StringConstraints
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import AuthenticatedUser, require_role
+from app.core.dependencies import AuthenticatedUser, get_current_user, require_role
 from app.db.session import get_db
 from app.models import Servicio
 from app.schemas.servicios import ServicioCreate, ServicioResponse, ServicioUpdate
@@ -21,13 +24,47 @@ from app.services.servicios import (
     PerfilNoEncontradoError,
     ServicioNoEncontradoError,
     create_servicio as create_servicio_service,
+    search_servicios as search_servicios_service,
     update_servicio as update_servicio_service,
 )
 
 router = APIRouter(prefix="/servicios", tags=["servicios"])
 
 DbSession = Annotated[Session, Depends(get_db)]
+CurrentUser = Annotated[AuthenticatedUser, Depends(get_current_user)]
 ProfessionalUser = Annotated[AuthenticatedUser, Depends(require_role("profesional"))]
+
+# Both filters are optional; a blank localidad is rejected with the standard
+# FastAPI 422 instead of being silently treated as "not provided".
+CategoriaIdQuery = Annotated[
+    int | None,
+    Query(gt=0, description="Identificador de categoría a filtrar"),
+]
+LocalidadQuery = Annotated[
+    str | None,
+    StringConstraints(strip_whitespace=True, min_length=1),
+    Query(description="Localidad exacta del perfil profesional"),
+]
+
+
+@router.get("", response_model=list[ServicioResponse])
+def buscar_servicios(
+    db: DbSession,
+    _user: CurrentUser,
+    categoria_id: CategoriaIdQuery = None,
+    localidad: LocalidadQuery = None,
+) -> list[Servicio]:
+    """Search services for any authenticated user (RF-05, task 4.9).
+
+    Combines both optional filters and only returns active services. A
+    non-existent category simply yields an empty list because the parameters
+    are filters, not resources to look up.
+    """
+    return search_servicios_service(
+        db,
+        categoria_id=categoria_id,
+        localidad=localidad,
+    )
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=ServicioResponse)

@@ -3,7 +3,7 @@
 Recorre todos los endpoints protegidos de la API y verifica:
 - Sin token responde 401 con WWW-Authenticate: Bearer.
 - Un rol no permitido responde 403.
-- El rol permitido obtiene la respuesta de exito.
+- El rol permitido obtiene la respuesta de exito y se comprueban campos.
 - Un recurso inexistente o de otro usuario responde 404.
 
 La matriz completa esta en docs/matriz-permisos.md.
@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
@@ -25,12 +26,14 @@ from tests.models.conftest import (
     crear_categoria,
     crear_perfil,
     crear_servicio,
+    crear_solicitud,
     crear_usuario,
     uniq,
 )
 
 ROLES = ("cliente", "profesional", "administrador")
 DETALLE_SIN_PERMISO = "No tenés permisos para esta acción"
+DETALLE_SOLICITUD_NO_ENCONTRADA = "Solicitud no encontrada"
 
 
 @dataclass(frozen=True)
@@ -61,6 +64,13 @@ ENDPOINTS = (
         {"nombre": "Categoria matriz editada"},
     ),
     Endpoint(
+        "post-perfiles",
+        "post",
+        "/perfiles",
+        frozenset({"profesional"}),
+        {"nombre": "Perfil matriz"},
+    ),
+    Endpoint(
         "post-servicios",
         "post",
         "/servicios",
@@ -85,6 +95,25 @@ ENDPOINTS = (
         frozenset({"cliente"}),
         {"servicio_id": 1, "mensaje": "Mensaje matriz"},
     ),
+    Endpoint(
+        "get-solicitudes",
+        "get",
+        "/solicitudes",
+        frozenset({"cliente", "profesional"}),
+    ),
+    Endpoint(
+        "get-solicitud",
+        "get",
+        "/solicitudes/1",
+        frozenset({"cliente", "profesional"}),
+    ),
+    Endpoint(
+        "patch-solicitud-presupuesto",
+        "patch",
+        "/solicitudes/1/presupuesto",
+        frozenset({"profesional"}),
+        {"monto_presupuesto": "100.00"},
+    ),
 )
 
 DENIED_CASES = [
@@ -106,6 +135,8 @@ class Caso:
     body: dict[str, object] | None
     status: int
     detail: str | None = None
+    expected: dict[str, object] | None = None
+    expected_item: dict[str, object] | None = None
 
 
 def _request(
@@ -151,42 +182,71 @@ def test_rol_no_permitido_responde_403(
 ) -> None:
     """Cada endpoint rechaza con 403 a los roles que no tienen permiso."""
     client_as(rol)
-    response = _request(client_with_db, endpoint.method,
-                        endpoint.path, endpoint.body)
+    response = _request(
+        client_with_db,
+        endpoint.method,
+        endpoint.path,
+        endpoint.body,
+    )
 
     assert response.status_code == 403
     assert response.json() == {"detail": DETALLE_SIN_PERMISO}
 
 
-def _caso_exito(endpoint_id: str, db: Session) -> Caso:
+def _caso_exito(endpoint_id: str, rol: str, db: Session) -> Caso:
     """Prepara los datos minimos para que el rol permitido tenga exito."""
     if endpoint_id == "get-categorias":
+        categoria = crear_categoria(db)
         return Caso(
-            "cliente",
-            crear_usuario(db, rol="cliente"),
+            rol,
+            crear_usuario(db, rol=rol),
             "get",
             "/categorias",
             None,
             200,
+            expected_item={
+                "id": categoria.id,
+                "nombre": categoria.nombre,
+                "activa": True,
+            },
         )
     if endpoint_id == "post-categorias":
+        nombre = uniq("categoria")
         return Caso(
             "administrador",
             crear_usuario(db, rol="administrador"),
             "post",
             "/categorias",
-            {"nombre": uniq("categoria")},
+            {"nombre": nombre},
             201,
+            expected={"nombre": nombre, "activa": True},
         )
     if endpoint_id == "patch-categorias":
         categoria = crear_categoria(db)
+        nombre = uniq("categoria")
         return Caso(
             "administrador",
             crear_usuario(db, rol="administrador"),
             "patch",
             f"/categorias/{categoria.id}",
-            {"nombre": uniq("categoria")},
+            {"nombre": nombre},
             200,
+            expected={"id": categoria.id, "nombre": nombre, "activa": True},
+        )
+    if endpoint_id == "post-perfiles":
+        return Caso(
+            "profesional",
+            crear_usuario(db, rol="profesional"),
+            "post",
+            "/perfiles",
+            {"nombre": "Perfil matriz", "localidad": "Posadas"},
+            201,
+            expected={
+                "nombre": "Perfil matriz",
+                "localidad": "Posadas",
+                "presentacion": None,
+                "telefono": None,
+            },
         )
     if endpoint_id == "post-servicios":
         usuario = crear_usuario(db, rol="profesional")
@@ -203,6 +263,13 @@ def _caso_exito(endpoint_id: str, db: Session) -> Caso:
                 "categoria_id": categoria.id,
             },
             201,
+            expected={
+                "categoria_id": categoria.id,
+                "titulo": "Titulo matriz",
+                "descripcion": "Descripcion matriz",
+                "condiciones": None,
+                "activo": True,
+            },
         )
     if endpoint_id == "patch-servicios":
         usuario = crear_usuario(db, rol="profesional")
@@ -215,34 +282,140 @@ def _caso_exito(endpoint_id: str, db: Session) -> Caso:
             f"/servicios/{servicio.id}",
             {"titulo": "Titulo matriz editado"},
             200,
+            expected={"id": servicio.id, "titulo": "Titulo matriz editado"},
         )
     if endpoint_id == "post-solicitudes":
         servicio = crear_servicio(db)
+        usuario = crear_usuario(db, rol="cliente")
         return Caso(
             "cliente",
-            crear_usuario(db, rol="cliente"),
+            usuario,
             "post",
             "/solicitudes",
             {"servicio_id": servicio.id, "mensaje": "Mensaje matriz"},
             201,
+            expected={
+                "cliente_id": usuario.id,
+                "servicio_id": servicio.id,
+                "mensaje": "Mensaje matriz",
+                "monto_presupuesto": None,
+                "fecha_reunion": None,
+                "estado": "pendiente",
+            },
+        )
+    if endpoint_id == "get-solicitudes":
+        if rol == "cliente":
+            servicio = crear_servicio(db)
+            usuario = crear_usuario(db, rol="cliente")
+            solicitud = crear_solicitud(db, cliente=usuario, servicio=servicio)
+        else:
+            usuario = crear_usuario(db, rol="profesional")
+            perfil = crear_perfil(db, usuario=usuario)
+            servicio = crear_servicio(db, perfil=perfil)
+            solicitud = crear_solicitud(db, servicio=servicio)
+        return Caso(
+            rol,
+            usuario,
+            "get",
+            "/solicitudes",
+            None,
+            200,
+            expected_item={"id": solicitud.id, "estado": "pendiente"},
+        )
+    if endpoint_id == "get-solicitud":
+        if rol == "cliente":
+            servicio = crear_servicio(db)
+            usuario = crear_usuario(db, rol="cliente")
+            solicitud = crear_solicitud(db, cliente=usuario, servicio=servicio)
+        else:
+            usuario = crear_usuario(db, rol="profesional")
+            perfil = crear_perfil(db, usuario=usuario)
+            servicio = crear_servicio(db, perfil=perfil)
+            solicitud = crear_solicitud(db, servicio=servicio)
+        return Caso(
+            rol,
+            usuario,
+            "get",
+            f"/solicitudes/{solicitud.id}",
+            None,
+            200,
+            expected={
+                "id": solicitud.id,
+                "mensaje": solicitud.mensaje,
+                "estado": "pendiente",
+            },
+        )
+    if endpoint_id == "patch-solicitud-presupuesto":
+        usuario = crear_usuario(db, rol="profesional")
+        perfil = crear_perfil(db, usuario=usuario)
+        servicio = crear_servicio(db, perfil=perfil)
+        solicitud = crear_solicitud(db, servicio=servicio)
+        return Caso(
+            "profesional",
+            usuario,
+            "patch",
+            f"/solicitudes/{solicitud.id}/presupuesto",
+            {"monto_presupuesto": "15000.00"},
+            200,
+            expected={"id": solicitud.id, "estado": "presupuestada"},
         )
     raise AssertionError(f"Endpoint sin caso de exito: {endpoint_id}")
 
 
-@pytest.mark.parametrize("endpoint_id", [endpoint.id for endpoint in ENDPOINTS])
+EXITO_CASES = [
+    pytest.param("get-categorias", "cliente", id="get-categorias-cliente"),
+    pytest.param("get-categorias", "profesional", id="get-categorias-profesional"),
+    pytest.param("get-categorias", "administrador", id="get-categorias-administrador"),
+    pytest.param(
+        "post-categorias", "administrador", id="post-categorias-administrador"
+    ),
+    pytest.param(
+        "patch-categorias", "administrador", id="patch-categorias-administrador"
+    ),
+    pytest.param("post-perfiles", "profesional", id="post-perfiles-profesional"),
+    pytest.param("post-servicios", "profesional", id="post-servicios-profesional"),
+    pytest.param("patch-servicios", "profesional", id="patch-servicios-profesional"),
+    pytest.param("post-solicitudes", "cliente", id="post-solicitudes-cliente"),
+    pytest.param("get-solicitudes", "cliente", id="get-solicitudes-cliente"),
+    pytest.param("get-solicitudes", "profesional", id="get-solicitudes-profesional"),
+    pytest.param("get-solicitud", "cliente", id="get-solicitud-cliente"),
+    pytest.param("get-solicitud", "profesional", id="get-solicitud-profesional"),
+    pytest.param(
+        "patch-solicitud-presupuesto",
+        "profesional",
+        id="patch-solicitud-presupuesto-profesional",
+    ),
+]
+
+
+@pytest.mark.parametrize(("endpoint_id", "rol"), EXITO_CASES)
 def test_rol_permitido_accede(
     client_with_db: TestClient,
     client_as: Callable[..., TestClient],
     db_session: Session,
     endpoint_id: str,
+    rol: str,
 ) -> None:
     """El rol permitido obtiene la respuesta de exito del endpoint."""
-    caso = _caso_exito(endpoint_id, db_session)
+    caso = _caso_exito(endpoint_id, rol, db_session)
     _simular(client_as, caso.rol, caso.usuario)
 
     response = _request(client_with_db, caso.method, caso.path, caso.body)
 
     assert response.status_code == caso.status
+    body = response.json()
+    if caso.status == 201:
+        assert isinstance(body["id"], int)
+    if caso.expected is not None:
+        for campo, valor in caso.expected.items():
+            assert body[campo] == valor
+    if caso.expected_item is not None:
+        assert any(
+            all(item.get(campo) == valor for campo, valor in caso.expected_item.items())
+            for item in body
+        )
+    if endpoint_id == "patch-solicitud-presupuesto":
+        assert Decimal(body["monto_presupuesto"]) == Decimal("15000.00")
 
 
 def _caso_404(case_id: str, db: Session) -> Caso:
@@ -320,6 +493,70 @@ def _caso_404(case_id: str, db: Session) -> Caso:
             404,
             "Servicio no encontrado",
         )
+    if case_id == "solicitud-inexistente":
+        return Caso(
+            "cliente",
+            crear_usuario(db, rol="cliente"),
+            "get",
+            "/solicitudes/999999",
+            None,
+            404,
+            DETALLE_SOLICITUD_NO_ENCONTRADA,
+        )
+    if case_id == "solicitud-ajena-cliente":
+        servicio = crear_servicio(db)
+        cliente = crear_usuario(db, rol="cliente")
+        solicitud = crear_solicitud(db, cliente=cliente, servicio=servicio)
+        otro_cliente = crear_usuario(db, rol="cliente")
+        return Caso(
+            "cliente",
+            otro_cliente,
+            "get",
+            f"/solicitudes/{solicitud.id}",
+            None,
+            404,
+            DETALLE_SOLICITUD_NO_ENCONTRADA,
+        )
+    if case_id == "solicitud-ajena-profesional":
+        perfil = crear_perfil(db)
+        servicio = crear_servicio(db, perfil=perfil)
+        solicitud = crear_solicitud(db, servicio=servicio)
+        otro_profesional = crear_usuario(db, rol="profesional")
+        crear_perfil(db, usuario=otro_profesional)
+        return Caso(
+            "profesional",
+            otro_profesional,
+            "get",
+            f"/solicitudes/{solicitud.id}",
+            None,
+            404,
+            DETALLE_SOLICITUD_NO_ENCONTRADA,
+        )
+    if case_id == "presupuesto-solicitud-inexistente":
+        return Caso(
+            "profesional",
+            crear_usuario(db, rol="profesional"),
+            "patch",
+            "/solicitudes/999999/presupuesto",
+            {"monto_presupuesto": "100.00"},
+            404,
+            DETALLE_SOLICITUD_NO_ENCONTRADA,
+        )
+    if case_id == "presupuesto-solicitud-ajena":
+        perfil = crear_perfil(db)
+        servicio = crear_servicio(db, perfil=perfil)
+        solicitud = crear_solicitud(db, servicio=servicio)
+        otro_profesional = crear_usuario(db, rol="profesional")
+        crear_perfil(db, usuario=otro_profesional)
+        return Caso(
+            "profesional",
+            otro_profesional,
+            "patch",
+            f"/solicitudes/{solicitud.id}/presupuesto",
+            {"monto_presupuesto": "100.00"},
+            404,
+            DETALLE_SOLICITUD_NO_ENCONTRADA,
+        )
     raise AssertionError(f"Caso 404 desconocido: {case_id}")
 
 
@@ -330,6 +567,11 @@ CASOS_404 = (
     "servicio-ajeno",
     "solicitud-servicio-inexistente",
     "solicitud-servicio-inactivo",
+    "solicitud-inexistente",
+    "solicitud-ajena-cliente",
+    "solicitud-ajena-profesional",
+    "presupuesto-solicitud-inexistente",
+    "presupuesto-solicitud-ajena",
 )
 
 

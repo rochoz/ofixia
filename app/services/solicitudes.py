@@ -64,12 +64,14 @@ def listar_solicitudes_propias(
     query = select(Solicitud).order_by(Solicitud.id.desc())
     if rol == "cliente":
         query = query.where(Solicitud.cliente_id == usuario_id)
-    else:
+    elif rol == "profesional":
         query = (
             query.join(Solicitud.servicio)
             .join(Servicio.perfil)
             .where(PerfilProfesional.usuario_id == usuario_id)
         )
+    else:
+        raise ValueError(f"Rol no soportado para consultar solicitudes: {rol}")
     return list(db.scalars(query).all())
 
 
@@ -81,14 +83,19 @@ def obtener_solicitud_propia(
     rol: str,
 ) -> Solicitud:
     """Devuelve una solicitud del usuario o lanza SolicitudNoEncontradaError."""
+    if rol not in ("cliente", "profesional"):
+        raise ValueError(f"Rol no soportado para consultar solicitudes: {rol}")
+
     solicitud = db.get(Solicitud, solicitud_id)
     if solicitud is None:
         raise SolicitudNoEncontradaError
 
     if rol == "cliente":
         es_propia = solicitud.cliente_id == usuario_id
-    else:
+    elif rol == "profesional":
         es_propia = solicitud.servicio.perfil.usuario_id == usuario_id
+    else:
+        raise ValueError(f"Rol no soportado para consultar solicitudes: {rol}")
 
     if not es_propia:
         raise SolicitudNoEncontradaError

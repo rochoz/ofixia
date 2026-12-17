@@ -9,10 +9,15 @@ from __future__ import annotations
 from collections.abc import Callable
 from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.models import Categoria, PerfilProfesional, Servicio, Solicitud, Usuario
+from app.services.solicitudes import (
+    listar_solicitudes_propias,
+    obtener_solicitud_propia,
+)
 from tests.conftest import SimulatedUser
 
 
@@ -223,3 +228,56 @@ def test_detalle_sin_token_devuelve_401(client: TestClient) -> None:
     response = client.get("/solicitudes/1")
 
     assert response.status_code == 401
+
+
+def test_administrador_no_puede_listar_403(
+    client_with_db: TestClient,
+    client_as: Callable[..., TestClient],
+    db_session: Session,
+) -> None:
+    """Un administrador autenticado no puede listar solicitudes."""
+    administrador = crear_usuario(db_session, "administrador")
+
+    response = como(client_as, administrador).get("/solicitudes")
+
+    assert response.status_code == 403
+    assert response.json() == {"detail": "No tenés permisos para esta acción"}
+
+
+def test_administrador_no_puede_ver_detalle_403(
+    client_with_db: TestClient,
+    client_as: Callable[..., TestClient],
+    db_session: Session,
+) -> None:
+    """Un administrador autenticado no puede ver el detalle de una solicitud."""
+    administrador = crear_usuario(db_session, "administrador")
+
+    response = como(client_as, administrador).get("/solicitudes/1")
+
+    assert response.status_code == 403
+    assert response.json() == {"detail": "No tenés permisos para esta acción"}
+
+
+@pytest.mark.parametrize("rol", ["administrador", "desconocido"])
+def test_servicio_listar_rechaza_rol_no_soportado(
+    db_session: Session,
+    rol: str,
+) -> None:
+    """El servicio no trata un rol distinto de cliente como profesional."""
+    with pytest.raises(ValueError):
+        listar_solicitudes_propias(db_session, usuario_id=1, rol=rol)
+
+
+@pytest.mark.parametrize("rol", ["administrador", "desconocido"])
+def test_servicio_detalle_rechaza_rol_no_soportado(
+    db_session: Session,
+    rol: str,
+) -> None:
+    """El servicio no trata un rol distinto de cliente como profesional."""
+    with pytest.raises(ValueError):
+        obtener_solicitud_propia(
+            db_session,
+            solicitud_id=1,
+            usuario_id=1,
+            rol=rol,
+        )

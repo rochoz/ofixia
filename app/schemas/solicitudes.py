@@ -1,4 +1,4 @@
-"""Esquemas Pydantic del módulo Solicitudes (RF-06)."""
+"""Esquemas Pydantic del módulo Solicitudes (RF-06, RF-07)."""
 
 from datetime import datetime
 from decimal import Decimal
@@ -26,6 +26,19 @@ class SolicitudCreate(BaseModel):
         if not limpio:
             raise ValueError("El mensaje no puede estar vacío")
         return limpio
+
+
+class SolicitudPresupuesto(BaseModel):
+    """Cuerpo de PATCH /solicitudes/{id}/presupuesto (RF-07).
+
+    Solo el profesional dueño del servicio puede responder una solicitud
+    pendiente con un presupuesto. El estado lo fija el servidor.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    monto_presupuesto: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    fecha_reunion: datetime | None = None
 
 
 class SolicitudResponse(BaseModel):

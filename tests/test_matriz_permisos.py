@@ -28,6 +28,7 @@ from tests.models.conftest import (
     crear_servicio,
     crear_solicitud,
     crear_usuario,
+    crear_valoracion,
     uniq,
 )
 
@@ -69,6 +70,12 @@ ENDPOINTS = (
         "/perfiles",
         frozenset({"profesional"}),
         {"nombre": "Perfil matriz"},
+    ),
+    Endpoint(
+        "get-perfil-valoraciones",
+        "get",
+        "/perfiles/1/valoraciones",
+        frozenset(ROLES),
     ),
     Endpoint(
         "post-servicios",
@@ -262,6 +269,26 @@ def _caso_exito(endpoint_id: str, rol: str, db: Session) -> Caso:
                 "telefono": None,
             },
         )
+    if endpoint_id == "get-perfil-valoraciones":
+        usuario = crear_usuario(db, rol=rol)
+        perfil = crear_perfil(db, usuario=usuario)
+        solicitud = crear_solicitud(
+            db,
+            servicio=crear_servicio(db, perfil=perfil),
+            estado="finalizada",
+        )
+        crear_valoracion(
+            db, solicitud=solicitud, puntaje=5, comentario="Excelente trabajo"
+        )
+        return Caso(
+            rol,
+            usuario,
+            "get",
+            f"/perfiles/{perfil.id}/valoraciones",
+            None,
+            200,
+            expected_item={"puntaje": 5, "comentario": "Excelente trabajo"},
+        )
     if endpoint_id == "post-servicios":
         usuario = crear_usuario(db, rol="profesional")
         crear_perfil(db, usuario=usuario)
@@ -430,6 +457,19 @@ EXITO_CASES = [
         "patch-categorias", "administrador", id="patch-categorias-administrador"
     ),
     pytest.param("post-perfiles", "profesional", id="post-perfiles-profesional"),
+    pytest.param(
+        "get-perfil-valoraciones", "cliente", id="get-perfil-valoraciones-cliente"
+    ),
+    pytest.param(
+        "get-perfil-valoraciones",
+        "profesional",
+        id="get-perfil-valoraciones-profesional",
+    ),
+    pytest.param(
+        "get-perfil-valoraciones",
+        "administrador",
+        id="get-perfil-valoraciones-administrador",
+    ),
     pytest.param("post-servicios", "profesional", id="post-servicios-profesional"),
     pytest.param("patch-servicios", "profesional", id="patch-servicios-profesional"),
     pytest.param("post-solicitudes", "cliente", id="post-solicitudes-cliente"),
@@ -628,6 +668,16 @@ def _caso_404(case_id: str, db: Session) -> Caso:
             404,
             DETALLE_SOLICITUD_NO_ENCONTRADA,
         )
+    if case_id == "perfil-valoraciones-inexistente":
+        return Caso(
+            "cliente",
+            crear_usuario(db, rol="cliente"),
+            "get",
+            "/perfiles/999999/valoraciones",
+            None,
+            404,
+            "Perfil no encontrado",
+        )
     raise AssertionError(f"Caso 404 desconocido: {case_id}")
 
 
@@ -643,6 +693,7 @@ CASOS_404 = (
     "solicitud-ajena-profesional",
     "presupuesto-solicitud-inexistente",
     "presupuesto-solicitud-ajena",
+    "perfil-valoraciones-inexistente",
 )
 
 

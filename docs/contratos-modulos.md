@@ -111,6 +111,37 @@ respectivamente; los errores de validación del body son `422`.
 - Responde `401` si falta la autenticación y `422` si `categoria_id` no es un
   entero positivo, o si `localidad` está vacía o contiene solo espacios.
 
+## Contrato implementado: consulta de valoraciones (RF-05, tarea 4.6)
+
+### `GET /perfiles/{perfil_id}/valoraciones`
+
+- Requiere autenticación; está disponible para cualquier rol autenticado
+  (`cliente`, `profesional` o `administrador`).
+- No acepta body ni parámetros de consulta: solo el `perfil_id` de la ruta,
+  que debe ser un entero. Un valor no numérico responde `422` con el formato
+  estándar de FastAPI.
+- Devuelve las valoraciones de las solicitudes de los servicios del perfil
+  profesional pedido, ordenadas por `id` de valoración ascendente.
+- Responde `200` con una lista de `ValoracionConsultaResponse`
+  (`puntaje`, `comentario` y `fecha`), los tres campos fijados por el
+  Roadmap §6.3. No expone `id` de valoración ni `solicitud_id`.
+- Un perfil existente sin valoraciones responde `200` con una lista vacía.
+- Un `perfil_id` inexistente (incluido un entero menor o igual que cero)
+  responde `404` con detalle `Perfil no encontrado`.
+- Responde `401` si falta la autenticación.
+- La operación es de solo consulta: no exige propiedad sobre el perfil,
+  porque RF-05 habilita a cualquier usuario autenticado a ver las
+  valoraciones de un profesional.
+
+El router conserva la interfaz HTTP y delega la consulta a
+`app/services/valoraciones.py`.
+
+Pendiente conocido: ningún endpoint publica todavía el `perfil_id` de un
+profesional ajeno (no existe `GET /perfiles/{id}` ni ese campo en
+`ServicioResponse`), por lo que el cliente no puede descubrir ese
+identificador. Resolverlo afecta contratos de otros módulos y queda fuera de
+esta tarea.
+
 ## Modelo y relaciones
 
 El SRS define Usuario, PerfilProfesional, Categoria, Servicio, Solicitud y Valoracion. Las relaciones acordadas son:

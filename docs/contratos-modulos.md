@@ -29,11 +29,11 @@ La responsabilidad funcional identifica quién desarrolla el módulo. La coordin
 | `app/db/`, `alembic/` | Base de datos, sesiones y migraciones. | Santiago coordina. Una persona genera migraciones sobre la rama integrada; revisar heads y no editar una migración compartida sin coordinación. |
 | `tests/` | Pruebas de módulo e integración. | Santiago coordina `tests/conftest.py` y fixtures compartidos; avisar antes de cambios. |
 
-## Contrato implementado: servicios (RF-04, parte 1, tarea 3.10)
+## Contrato implementado: servicios (RF-04, tareas 3.10 y 4.4)
 
-Este contrato cubre únicamente la publicación y edición de servicios propios.
-La desactivación de servicios pertenece a una operación posterior y permanece
-pendiente.
+Este contrato cubre la publicación, edición y desactivación de servicios.
+La parte 1 (tarea 3.10) define publicación y edición de servicios propios;
+la parte 2 (tarea 4.4) define la desactivación.
 
 ### `POST /servicios`
 
@@ -64,6 +64,22 @@ pendiente.
 - Si se modifica `categoria_id`, la nueva categoría debe existir y estar
   activa (`404` si no existe, `409` si está inactiva). Si la categoría original
   se desactiva después, se pueden editar otros campos sin cambiarla.
+- Responde `200` con la representación pública del servicio.
+
+### `PATCH /servicios/{id}/desactivar`
+
+- Requiere autenticación y rol `profesional` o `administrador`; cualquier
+  otro rol responde `403`.
+- No recibe body.
+- Un `profesional` solo puede desactivar servicios de su propio perfil. Un
+  `administrador` puede desactivar cualquier servicio. La propiedad se
+  determina desde el usuario autenticado y la relación servicio → perfil
+  profesional → usuario; no se toma de identificadores del body.
+- Un servicio inexistente o (para un profesional) ajeno responde `404` con
+  el mismo detalle (`Servicio no encontrado`), ocultando la existencia del
+  recurso ajeno.
+- Marca `activo = false`; no elimina la fila. Desactivar un servicio ya
+  inactivo es idempotente y responde `200`.
 - Responde `200` con la representación pública del servicio.
 
 Los errores de autenticación y autorización son `401` y `403`,

@@ -51,6 +51,14 @@ Coordinar cambios en `app/main.py`, `app/models/`, `app/db/`, `app/core/config.p
   - [4.13 Desactivación de usuarios](etapa-4/4.13-desactivacion-usuarios.md) — PENDIENTE
   - [4.14 Cierre H4](etapa-4/4.14-cierre-h4.md) — PARCIAL
 - [Etapa 5 — Integración de extremo a extremo y auditoría](etapa-5/README.md): guías [5.1](etapa-5/5.1-integracion-final.md) a [5.10](etapa-5/5.10-guion-demo.md) y [estado actual](etapa-5/estado-actual.md).
+- [Etapa 6 — Validación final y ensayo de la demo](etapa-6/README.md)
+  - [6.1 Cierre de hallazgos](etapa-6/6.1-cierre-hallazgos.md) — PENDIENTE
+  - [6.2 Repetición de prueba externa](etapa-6/6.2-prueba-otra-computadora.md) — PENDIENTE
+  - [6.3 Datos de demostración](etapa-6/6.3-datos-demostracion.md) — PENDIENTE
+  - [6.4 Checklist final](etapa-6/6.4-checklist-final.md) — PARCIAL
+  - [6.5 Infraestructura final](etapa-6/6.5-verificacion-infraestructura.md) — PARCIAL
+  - [6.6 Ensayo de demostración](etapa-6/6.6-ensayo-demostracion.md) — PENDIENTE
+  - [Estado actual](etapa-6/estado-actual.md)
 
 ## Fuente de fechas y secuencia
 

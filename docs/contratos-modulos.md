@@ -111,6 +111,34 @@ respectivamente; los errores de validación del body son `422`.
 - Responde `401` si falta la autenticación y `422` si `categoria_id` no es un
   entero positivo, o si `localidad` está vacía o contiene solo espacios.
 
+## Contrato implementado: edición de perfil profesional (RF-03, tarea 4.5)
+
+La creación de perfiles (`POST /perfiles`, tarea 3.12) ya existe. Este
+contrato cubre la edición del perfil propio.
+
+### `PATCH /perfiles/{perfil_id}`
+
+- Requiere autenticación y rol `profesional`.
+- Acepta `nombre`, `presentacion`, `localidad` y `telefono`; todos opcionales
+  y con `extra="forbid"`. Rechaza campos extra, incluido `usuario_id`, `id`,
+  `rol` o `activo`: la edición no puede modificar identidad, pertenencia ni
+  estado de cuenta.
+- El body debe incluir al menos un campo; un body vacío responde `422`.
+- `nombre` presente no puede ser `null` ni una cadena vacía o solo espacios
+  (`422`); se recorta en los extremos. `presentacion`, `localidad` y
+  `telefono` admiten `null` (limpian la columna) pero no cadenas vacías o
+  solo espacios (`422`).
+- Los campos omitidos conservan su valor.
+- La propiedad se determina desde el usuario autenticado: `perfil_id` se
+  valida contra `usuario_id` del perfil. Un perfil inexistente o ajeno
+  responde exactamente con el mismo `404` y detalle (`Perfil no encontrado`),
+  ocultando la existencia del recurso ajeno.
+- Responde `200` con la representación pública `PerfilProfesionalResponse`
+  (`id`, `nombre`, `presentacion`, `localidad` y `telefono`).
+
+Los errores de autenticación y autorización son `401` y `403`,
+respectivamente; los errores de validación del body son `422`.
+
 ## Modelo y relaciones
 
 El SRS define Usuario, PerfilProfesional, Categoria, Servicio, Solicitud y Valoracion. Las relaciones acordadas son:

@@ -1,4 +1,5 @@
-"""HTTP endpoints for professional profiles (RF-03, tasks 3.12 and 4.5)."""
+"""HTTP endpoints for professional profiles (RF-03, tasks 3.12 and 4.5, and
+RF-05 rating lookup, task 4.6)."""
 
 from typing import Annotated
 
@@ -21,7 +22,7 @@ from app.services.perfiles import (
     editar_perfil_profesional,
 )
 from app.services.valoraciones import (
-    PerfilNoEncontradoError,
+    PerfilNoEncontradoError as PerfilValoracionNoEncontradoError,
     listar_valoraciones_de_perfil as listar_valoraciones_service,
 )
 
@@ -81,6 +82,13 @@ def listar_valoraciones_de_perfil(
     """
     try:
         return listar_valoraciones_service(db, perfil_id=perfil_id)
+    except PerfilValoracionNoEncontradoError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Perfil no encontrado",
+        ) from None
+
+
 @router.patch("/{perfil_id}", response_model=PerfilProfesionalResponse)
 def editar_perfil(
     perfil_id: int,

@@ -45,17 +45,17 @@ responden con el header `WWW-Authenticate: Bearer`.
 
 ## Pruebas
 
-`tests/test_matriz_permisos.py` recorre los diecisiete endpoints protegidos
+`tests/test_matriz_permisos.py` recorre los dieciocho endpoints protegidos
 con los tres roles:
 
 | Prueba | Que verifica | Casos |
 | --- | --- | --- |
-| `test_sin_token_responde_401` | 401 y header `WWW-Authenticate` sin token | 17 |
+| `test_sin_token_responde_401` | 401 y header `WWW-Authenticate` sin token | 18 |
 | `test_rol_no_permitido_responde_403` | 403 con cada rol sin permiso | 27 |
-| `test_rol_permitido_accede` | Respuesta de exito y campos relevantes | 24 |
-| `test_recurso_inexistente_o_ajeno_responde_404` | 404 por recurso inexistente, inactivo o ajeno | 18 |
+| `test_rol_permitido_accede` | Respuesta de exito y campos relevantes | 27 |
+| `test_recurso_inexistente_o_ajeno_responde_404` | 404 por recurso inexistente, inactivo o ajeno | 19 |
 
-Total: 86 casos.
+Total: 91 casos.
 
 En los casos de exito se comprueban campos de la respuesta o del recurso
 creado (por ejemplo `nombre`, `activa`, `estado`, `cliente_id`,
@@ -76,9 +76,8 @@ categoría inexistente en `POST /servicios`; servicio inexistente y servicio
 ajeno en `PATCH /servicios/{id}`; servicio inexistente e inactivo en
 `POST /solicitudes`; solicitud inexistente y solicitudes ajenas en `GET
 /solicitudes/{id}`; solicitud inexistente o ajena en `PATCH
-/solicitudes/{id}/presupuesto`; y perfil inexistente en `GET
-/perfiles/{id}/valoraciones`.
-/solicitudes/{id}/presupuesto`; solicitud inexistente o ajena en `PATCH
+/solicitudes/{id}/presupuesto`; perfil inexistente en `GET
+/perfiles/{id}/valoraciones`; solicitud inexistente o ajena en `PATCH
 /solicitudes/{id}/aceptar`, `PATCH /solicitudes/{id}/rechazar` y `PATCH
 /solicitudes/{id}/finalizar`; y usuario inexistente en `PATCH
 /usuarios/{id}/desactivar`.

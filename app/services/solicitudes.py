@@ -1,4 +1,4 @@
-"""Operaciones de dominio para Solicitudes (RF-06, RF-07)."""
+"""Operaciones de dominio para Solicitudes (RF-06, RF-07, RF-08)."""
 
 from __future__ import annotations
 
@@ -7,13 +7,16 @@ from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.models import PerfilProfesional, Servicio, Solicitud
 from app.services.transiciones import validar_transicion
 
 ESTADO_INICIAL = "pendiente"
 ESTADO_PRESUPUESTADA = "presupuestada"
+ESTADO_ACEPTADA = "aceptada"
+ESTADO_RECHAZADA = "rechazada"
+ESTADO_FINALIZADA = "finalizada"
 
 
 class ServicioNoDisponibleError(Exception):
@@ -22,6 +25,78 @@ class ServicioNoDisponibleError(Exception):
 
 class SolicitudNoEncontradaError(Exception):
     """La solicitud no existe o no pertenece al usuario."""
+
+
+def _rollback_local(db: Session) -> None:
+    """Rollback ante error de persistencia; no oculta la excepcion original."""
+    try:
+        db.rollback()
+    except SQLAlchemyError:
+        # Si la sesion ya esta inutilizable, el cierre posterior la limpiara.
+        pass
+
+
+def _obtener_solicitud_para_cliente(
+    db: Session, *, usuario_id: int, solicitud_id: int, bloquear: bool = False
+) -> Solicitud:
+    """Return a request owned by the authenticated client or raise 404-domain error."""
+    stmt = select(Solicitud).where(Solicitud.id == solicitud_id)
+    if bloquear:
+        # Lock only the Solicitud row to avoid FOR UPDATE on nullable outer joins.
+        stmt = stmt.with_for_update(of=Solicitud)
+    solicitud = db.execute(stmt).scalar_one_or_none()
+    if solicitud is None or solicitud.cliente_id != usuario_id:
+        # No mutation: no rollback here. In request sessions get_db() closes/rolls back;
+        # in SAVEPOINT tests rollback would revert fixtures.
+        raise SolicitudNoEncontradaError
+    return solicitud
+
+
+def _obtener_solicitud_para_profesional(
+    db: Session, *, usuario_id: int, solicitud_id: int, bloquear: bool = False
+) -> Solicitud:
+    """Return a request owned by the authenticated service professional or raise 404."""
+    stmt = select(Solicitud).where(Solicitud.id == solicitud_id)
+    if bloquear:
+        # Lock only the Solicitud row; load ownership graph in separate SELECTs.
+        stmt = stmt.with_for_update(of=Solicitud)
+    stmt = stmt.options(selectinload(Solicitud.servicio).selectinload(Servicio.perfil))
+    solicitud = db.execute(stmt).scalar_one_or_none()
+    if solicitud is None or solicitud.servicio.perfil.usuario_id != usuario_id:
+        # No mutation: no rollback here. In request sessions get_db() closes/rolls back;
+        # in SAVEPOINT tests rollback would revert fixtures.
+        raise SolicitudNoEncontradaError
+    return solicitud
+
+
+def _aplicar_transicion(
+    db: Session,
+    solicitud: Solicitud,
+    nuevo_estado: str,
+    *,
+    cambios: dict[str, object] | None = None,
+) -> Solicitud:
+    """Validate and persist a state transition.
+
+    - Validacion antes de mutar: si falla (409 de dominio) no se modifica la fila.
+      No se hace rollback aqui para no revertir fixtures en sesiones SAVEPOINT de
+      tests; en request real get_db() cierra la sesion al final y libera tx/lock.
+    - Error de persistencia (commit): rollback explicito para limpiar estado
+      fallido y liberar locks antes del cierre de sesion.
+    """
+    validar_transicion(solicitud.estado, nuevo_estado)
+
+    try:
+        if cambios:
+            for campo, valor in cambios.items():
+                setattr(solicitud, campo, valor)
+        solicitud.estado = nuevo_estado
+        db.commit()
+    except SQLAlchemyError:
+        _rollback_local(db)
+        raise
+    db.refresh(solicitud)
+    return solicitud
 
 
 def crear_solicitud(
@@ -123,20 +198,39 @@ def responder_presupuesto(
     ``SolicitudNoEncontradaError`` so the API can answer 404 without revealing
     the resource exists. The state transition is validated before mutating.
     """
-    solicitud = db.get(Solicitud, solicitud_id)
-    if solicitud is None or solicitud.servicio.perfil.usuario_id != usuario_id:
-        raise SolicitudNoEncontradaError
+    solicitud = _obtener_solicitud_para_profesional(
+        db, usuario_id=usuario_id, solicitud_id=solicitud_id, bloquear=True
+    )
+    return _aplicar_transicion(
+        db,
+        solicitud,
+        ESTADO_PRESUPUESTADA,
+        cambios={
+            "monto_presupuesto": monto_presupuesto,
+            "fecha_reunion": fecha_reunion,
+        },
+    )
 
-    # Validate transition before mutating so invalid states leave no dirty changes.
-    validar_transicion(solicitud.estado, ESTADO_PRESUPUESTADA)
 
-    solicitud.monto_presupuesto = monto_presupuesto
-    solicitud.fecha_reunion = fecha_reunion
-    solicitud.estado = ESTADO_PRESUPUESTADA
-    try:
-        db.commit()
-    except SQLAlchemyError:
-        db.rollback()
-        raise
-    db.refresh(solicitud)
-    return solicitud
+def aceptar_solicitud(db: Session, *, usuario_id: int, solicitud_id: int) -> Solicitud:
+    """Accept a quoted request as its owning client (RF-08)."""
+    solicitud = _obtener_solicitud_para_cliente(
+        db, usuario_id=usuario_id, solicitud_id=solicitud_id, bloquear=True
+    )
+    return _aplicar_transicion(db, solicitud, ESTADO_ACEPTADA)
+
+
+def rechazar_solicitud(db: Session, *, usuario_id: int, solicitud_id: int) -> Solicitud:
+    """Reject a quoted request as its owning client (RF-08)."""
+    solicitud = _obtener_solicitud_para_cliente(
+        db, usuario_id=usuario_id, solicitud_id=solicitud_id, bloquear=True
+    )
+    return _aplicar_transicion(db, solicitud, ESTADO_RECHAZADA)
+
+
+def finalizar_solicitud(db: Session, *, usuario_id: int, solicitud_id: int) -> Solicitud:
+    """Mark an accepted request as finished as the owning professional (RF-08)."""
+    solicitud = _obtener_solicitud_para_profesional(
+        db, usuario_id=usuario_id, solicitud_id=solicitud_id, bloquear=True
+    )
+    return _aplicar_transicion(db, solicitud, ESTADO_FINALIZADA)

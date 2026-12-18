@@ -1,4 +1,4 @@
-"""Endpoints de Solicitudes: RF-06 (crear) y RF-07 (responder con presupuesto)."""
+"""Endpoints de Solicitudes: RF-06, RF-07 y RF-08."""
 
 from typing import Annotated
 
@@ -16,9 +16,12 @@ from app.schemas.solicitudes import (
 from app.services.solicitudes import (
     ServicioNoDisponibleError,
     SolicitudNoEncontradaError,
+    aceptar_solicitud as aceptar_solicitud_service,
     crear_solicitud as crear_solicitud_service,
+    finalizar_solicitud as finalizar_solicitud_service,
     listar_solicitudes_propias as listar_solicitudes_propias_service,
     obtener_solicitud_propia as obtener_solicitud_propia_service,
+    rechazar_solicitud as rechazar_solicitud_service,
     responder_presupuesto as responder_presupuesto_service,
 )
 from app.services.transiciones import TransicionInvalidaError
@@ -123,4 +126,76 @@ def responder_presupuesto(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="La solicitud no puede presupuestarse en su estado actual",
+        ) from None
+
+
+@router.patch(
+    "/{solicitud_id}/aceptar",
+    response_model=SolicitudResponse,
+)
+def aceptar_solicitud(
+    solicitud_id: int,
+    db: DbSession,
+    cliente: ClienteUser,
+) -> Solicitud:
+    """Un cliente acepta un presupuesto de su propia solicitud (RF-08)."""
+    try:
+        return aceptar_solicitud_service(db, usuario_id=cliente.id, solicitud_id=solicitud_id)
+    except SolicitudNoEncontradaError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Solicitud no encontrada",
+        ) from None
+    except TransicionInvalidaError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="La solicitud no puede aceptarse en su estado actual",
+        ) from None
+
+
+@router.patch(
+    "/{solicitud_id}/rechazar",
+    response_model=SolicitudResponse,
+)
+def rechazar_solicitud(
+    solicitud_id: int,
+    db: DbSession,
+    cliente: ClienteUser,
+) -> Solicitud:
+    """Un cliente rechaza un presupuesto de su propia solicitud (RF-08)."""
+    try:
+        return rechazar_solicitud_service(db, usuario_id=cliente.id, solicitud_id=solicitud_id)
+    except SolicitudNoEncontradaError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Solicitud no encontrada",
+        ) from None
+    except TransicionInvalidaError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="La solicitud no puede rechazarse en su estado actual",
+        ) from None
+
+
+@router.patch(
+    "/{solicitud_id}/finalizar",
+    response_model=SolicitudResponse,
+)
+def finalizar_solicitud(
+    solicitud_id: int,
+    db: DbSession,
+    profesional: ProfesionalUser,
+) -> Solicitud:
+    """Un profesional finaliza una solicitud aceptada de su servicio (RF-08)."""
+    try:
+        return finalizar_solicitud_service(db, usuario_id=profesional.id, solicitud_id=solicitud_id)
+    except SolicitudNoEncontradaError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Solicitud no encontrada",
+        ) from None
+    except TransicionInvalidaError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="La solicitud no puede finalizarse en su estado actual",
         ) from None

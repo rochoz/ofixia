@@ -182,6 +182,24 @@ El router conserva la interfaz HTTP y delega la creación, validación del servi
 
 El router conserva la interfaz HTTP y delega la validación de propiedad, transición y transacción a `app/services/solicitudes.py`.
 
+### Contrato implementado: RF-08
+
+| Elemento | Contrato |
+|---|---|
+| Metodos y rutas | `PATCH /solicitudes/{solicitud_id}/aceptar`, `PATCH /solicitudes/{solicitud_id}/rechazar`, `PATCH /solicitudes/{solicitud_id}/finalizar` |
+| Operacion | Cambiar estado de una solicitud segun la transicion permitida (sin body) |
+| Autenticacion y rol | Usuario autenticado; `cliente` para aceptar/rechazar; `profesional` para finalizar |
+| Entrada | Sin body. El nuevo estado lo fija el servidor segun la ruta. |
+| Propiedad | Aceptar/rechazar: solo cliente dueno (`solicitud.cliente_id == current_user.id`). Finalizar: solo profesional dueno del servicio (`solicitud.servicio.perfil.usuario_id == current_user.id`). |
+| Ocultamiento | Solicitud inexistente o ajena responde `404` con el mismo detalle (`Solicitud no encontrada`) |
+| Precondicion / transicion | Aceptar/rechazar: `presupuestada -> aceptada` / `presupuestada -> rechazada`. Finalizar: `aceptada -> finalizada`. Validado con `validar_transicion()` antes de mutar. |
+| Efectos | Actualiza `estado` y persiste; devuelve `SolicitudResponse` con estado resultante |
+| Exito | `200 OK`, respuesta `SolicitudResponse` |
+| Errores | `401` no autenticado/inactivo; `403` rol incorrecto; `404` solicitud inexistente o ajena; `409` estado incompatible/transicion invalida |
+
+El router conserva la interfaz HTTP y delega autorizacion por propiedad, validacion de transicion y transaccion a `app/services/solicitudes.py`. Las transiciones usan bloqueo de fila (`SELECT ... FOR UPDATE`) para reducir carreras concurrentes.
+
+
 ## Autenticación, autorización y propiedad
 
 La autenticación identifica al usuario. La autorización por rol determina qué operaciones puede realizar. La autorización por propiedad determina si puede operar sobre un recurso concreto. El rol por sí solo no concede acceso a recursos ajenos.

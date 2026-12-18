@@ -1,36 +1,41 @@
 # Etapa 4 — Autenticación real y flujo de contratación
 
-**Período Roadmap v3.0:** lunes 14 y martes 15 de diciembre de 2026 (días 12–13). Fechas y secuencia precisas están en `Roadmap_MVP_Ofixia.docx`, sección 5.4; esta síntesis no reemplaza tareas 4.1–4.14.
+## Contexto
 
-## Propósito
+El Roadmap MVP v3.0, §§5.2–5.4, sitúa la etapa el lunes 14 y martes 15 de diciembre de 2026. El objetivo es integrar la autenticación real y completar RF-01 a RF-10 en `main` con pruebas. El SRS conserva autoridad sobre los requisitos.
 
-Integrar autenticación real al regresar Michel y completar RF-01 a RF-10 en `main` con pruebas. H3 es auth real integrada; H4 cierra funcionalidades el martes 15 a las 18:00. El Roadmap no asigna tareas obligatorias al fin de semana 12–13. Tras H4 se priorizan correcciones; alcance y requisitos siguen sujetos al SRS.
+## Responsabilidades y dependencias
 
-## Responsabilidades
+La tabla conserva los responsables, acompañantes y dependencias de la tarea en el Roadmap §5.4. La integración H2 (3.14), el contrato de seguridad (2.4), las pruebas de autorización (3.7), las transiciones (3.8 y 3.9) y los fixtures (2.8) proporcionan contexto para esta etapa. Los cambios en modelos, migraciones y contratos compartidos requieren coordinación según AGENTS.md.
 
-| Integrante | Trabajo previsto |
-|---|---|
-| Michel Garay | Login, JWT, `get_current_user`, `require_role`, rate limiting y listado/detalle de solicitudes propias; integración de autenticación. |
-| Santiago Gimenez | Coordinación e infraestructura; RF-07 respuesta y RF-08 aceptar/rechazar/finalizar; integración H4. |
-| Ezequiel Prestes | Desactivación de servicios, búsqueda por categoría/localidad, revisión de servicios y acompañamiento. |
-| Constanza Mondadori | Edición de perfil propio, consulta de valoraciones, desactivación de usuarios y pruebas de permisos/reglas. |
-| Magali Giubi | Completar solicitud de presupuesto, valoración y actividades de prueba/guion que el Roadmap asigna. |
+## Tareas
 
-Consultar tareas 4.1–4.14 para alcance por tarea, dependencias, fecha, acompañamiento y aceptación. Esta página no añade desglose.
+| Tarea | Alcance | Responsable / acompañante | Depende de | Estado de implementación |
+|---|---|---|---|---|
+| [4.1](4.1-login-autenticacion.md) | Login y autenticación | Michel Garay / Constanza Mondondori (reporta los fallos de sus pruebas 3.7) | 3.13, 3.7 | PARCIAL |
+| [4.2](4.2-rate-limiting.md) | Limitación de intentos de login y registro | Michel Garay / Santiago Gimenez (revisa la configuración) | 3.13 | COMPLETADA |
+| [4.3](4.3-integracion-auth-h3.md) | Integración H3 | Michel Garay / Santiago Gimenez | 4.1, 4.2 | PARCIAL |
+| [4.4](4.4-servicios-desactivacion.md) | Desactivación de servicios | Ezequiel Prestes / Santiago Gimenez (revisión) | 3.10 | COMPLETADA |
+| [4.5](4.5-edicion-perfil.md) | Edición de perfil | Constanza Mondondori / Ezequiel Prestes (acompaña) | 3.12 | PENDIENTE |
+| [4.6](4.6-consulta-valoraciones.md) | Consulta de valoraciones | Constanza Mondondori / Ezequiel Prestes (acompaña) | 3.3, 3.12 | PENDIENTE |
+| [4.7](4.7-validacion-solicitudes.md) | Validación de solicitudes | Magali Giubi / Ezequiel Prestes (revisión) | 3.11, 3.10 | PARCIAL |
+| [4.8](4.8-respuesta-presupuesto.md) | Respuesta de presupuesto | Santiago Gimenez / Constanza Mondondori (pruebas de reglas en 5.3) | 3.9, 3.11 | COMPLETADA |
+| [4.9](4.9-busqueda-servicios.md) | Búsqueda de servicios | Ezequiel Prestes / — | 3.10, 3.12 | COMPLETADA |
+| [4.10](4.10-transiciones-solicitudes.md) | Transiciones de solicitudes | Santiago Gimenez / Constanza Mondondori (pruebas de reglas en 5.3) | 4.8 | COMPLETADA |
+| [4.11](4.11-valoracion.md) | Valoración | Magali Giubi / Ezequiel Prestes (acompaña las validaciones) | 3.3, 3.9 | PARCIAL |
+| [4.12](4.12-solicitudes-propias.md) | Solicitudes propias | Michel Garay / Constanza Mondondori (pruebas en 5.3) | 4.1, 3.11 | COMPLETADA |
+| [4.13](4.13-desactivacion-usuarios.md) | Desactivación de usuarios | Constanza Mondondori / Michel Garay | 4.1 | PENDIENTE |
+| [4.14](4.14-cierre-h4.md) | Cierre H4 | Santiago Gimenez / Todos | 4.1 a 4.13 | PARCIAL |
 
-## Dependencias de etapa 3
+La clasificación se refiere al commit `77590ce61157e43235e993e64fefecbfca46a378`. COMPLETADA indica que la implementación y las pruebas escritas respaldan el criterio funcional original cuando este no exige acreditar una ejecución satisfactoria. PARCIAL incluye criterios de ejecución o componentes sin acreditar. PENDIENTE indica que falta el entregable principal. No se ejecutó la suite en esta revisión. La aprobación contractual se distingue de la implementación.
 
-- Modelo/migración inicial congelados (3.4); coordinar cambios con Santiago.
-- Routers base integrados en H2 (3.14): categorías, servicios, solicitud, perfil y registro.
-- Contrato de seguridad (2.4), tests-first de autorización (3.7) y fixtures `client_as` (2.8). Al integrar auth real, quitar skips y correr los casos de contrato.
-- Tabla aprobada, pruebas 3.8 y función 3.9 para estados.
+## Cierre H3 y H4
 
-Los tests con usuarios simulados y los que usan JWT real son resultados distintos y se reportan por separado.
+- H3 requiere autenticación real integrada, casos de 3.7 sin omisiones y flujo corto con tokens reales satisfactorio, con los módulos existentes en verde.
+- H4 requiere integrar los PR pendientes y verificar RF-01 a RF-10 en `main` con todas las pruebas pasando. El Roadmap fija el cierre para el martes 15 a las 18:00. Desde allí se corrigen errores.
 
-## Funcionalidades planificadas
+La documentación por sí sola no acredita H3 ni H4. H4 permanece sin acreditar. La edición de perfil, la consulta de valoraciones y la desactivación de usuarios siguen pendientes en el código inspeccionado.
 
-Autenticación/login y rate limiting; desactivación y búsqueda de servicios; edición de perfil y consulta de valoraciones; validación final del POST de solicitud; responder, aceptar/rechazar/finalizar solicitudes; valorar; listar/detallar solicitudes propias; desactivar usuarios. Los IDs RF y orden por responsable se detallan en el Roadmap, sección 5.4. Verificar todo contra SRS.
+## Fuentes
 
-## Integración y cierre
-
-Declarar H3 únicamente si autenticación real está integrada y el flujo corto con tokens reales pasa. Declarar H4 únicamente si PR pendientes están integrados y RF-01–RF-10 con pruebas pasan en `main`. Si existen errores, omisiones o dependencias pendientes, registrar estado; no presentar integración como completa. Roadmap v3.0, secciones 5.2–5.4, es la fuente de fechas/secuencia.
+[Roadmap §5.4](../../../Roadmap_MVP_Ofixia.docx), [SRS](../../../SRS_Grupo1_Ofixia%20%281%29.pdf), [AGENTS.md](../../../AGENTS.md), [contrato de seguridad](../../contratos-seguridad.md), [contratos de módulos](../../contratos-modulos.md) y [estado de Etapa 5](../etapa-5/estado-actual.md).

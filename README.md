@@ -374,6 +374,19 @@ curl -fsS -X PATCH "http://localhost:8000/solicitudes/$SOLICITUD_ID/finalizar" \
 
 Solo se admite una valoración por solicitud propia finalizada.
 
+Las validaciones se aplican en este orden, así una solicitud ajena nunca revela su estado:
+
+| Validación | Si falla |
+| --- | --- |
+| La solicitud existe y es del cliente autenticado | 404 `"Solicitud no encontrada"` |
+| La solicitud está `finalizada` | 409 `"Solo se puede valorar una solicitud finalizada"` |
+| La solicitud no fue valorada antes | 409 `"La solicitud ya fue valorada"` |
+| `puntaje` entero de 1 a 5, sin campos extra en el cuerpo | 422 |
+
+Un `profesional` o un `administrador` reciben 403 y, sin token, la respuesta es 401. Un `puntaje` booleano (`true`) o en texto (`"5"`) también responde 422.
+
+> **Discrepancia pendiente: obligatoriedad del comentario.** El SRS (RF-09 y §2.2, entidad Valoracion) define la valoración como «1 a 5 y comentario», sin indicar que el comentario sea opcional; en RF-07, en cambio, el SRS sí marca como opcional la fecha de reunión. La implementación actual acepta valoraciones sin comentario (`comentario` es opcional en el esquema y la columna admite `NULL`). El equipo debe resolver esta diferencia según el SRS; hasta entonces, este README describe el comportamiento implementado.
+
 ```bash
 curl -fsS -X POST "http://localhost:8000/solicitudes/$SOLICITUD_ID/valoracion" \
   -H "Authorization: Bearer $CLIENTE_TOKEN" -H "Content-Type: application/json" \

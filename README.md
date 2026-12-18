@@ -374,6 +374,22 @@ curl -fsS -X PATCH "http://localhost:8000/solicitudes/$SOLICITUD_ID/finalizar" \
 
 Solo se admite una valoración por solicitud propia finalizada.
 
+**Acceso:** la ruta requiere un token válido y el rol `cliente`. Sin token o con un token inválido responde 401; un `profesional` o un `administrador` reciben 403.
+
+**Validación del cuerpo:** FastAPI y Pydantic validan el cuerpo antes de ejecutar el servicio. Un `puntaje` fuera de 1 a 5, que no sea entero (`true`, `"5"`) o la presencia de campos extra responden 422.
+
+**Validaciones de negocio:** si el cuerpo es válido, el servicio comprueba, en este orden:
+
+| Validación | Si falla |
+| --- | --- |
+| La solicitud existe y es del cliente autenticado | 404 `"Solicitud no encontrada"` |
+| La solicitud está `finalizada` | 409 `"Solo se puede valorar una solicitud finalizada"` |
+| La solicitud no fue valorada antes | 409 `"La solicitud ya fue valorada"` |
+
+Como la propiedad se comprueba antes que el estado, una solicitud ajena nunca revela en qué estado está.
+
+> **Discrepancia pendiente: obligatoriedad del comentario.** El SRS (RF-09 y §2.2, entidad Valoracion) define la valoración como «1 a 5 y comentario», sin indicar que el comentario sea opcional; en RF-07, en cambio, el SRS sí marca como opcional la fecha de reunión. La implementación actual acepta valoraciones sin comentario (`comentario` es opcional en el esquema y la columna admite `NULL`). El equipo debe resolver esta diferencia según el SRS; hasta entonces, este README describe el comportamiento implementado.
+
 ```bash
 curl -fsS -X POST "http://localhost:8000/solicitudes/$SOLICITUD_ID/valoracion" \
   -H "Authorization: Bearer $CLIENTE_TOKEN" -H "Content-Type: application/json" \

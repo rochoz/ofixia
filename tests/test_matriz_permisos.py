@@ -129,11 +129,35 @@ ENDPOINTS = (
         {"monto_presupuesto": "100.00"},
     ),
     Endpoint(
+        "patch-solicitud-aceptar",
+        "patch",
+        "/solicitudes/1/aceptar",
+        frozenset({"cliente"}),
+    ),
+    Endpoint(
+        "patch-solicitud-rechazar",
+        "patch",
+        "/solicitudes/1/rechazar",
+        frozenset({"cliente"}),
+    ),
+    Endpoint(
+        "patch-solicitud-finalizar",
+        "patch",
+        "/solicitudes/1/finalizar",
+        frozenset({"profesional"}),
+    ),
+    Endpoint(
         "post-valoracion",
         "post",
         "/solicitudes/1/valoracion",
         frozenset({"cliente"}),
         {"puntaje": 5},
+    ),
+    Endpoint(
+        "patch-usuarios-desactivar",
+        "patch",
+        "/usuarios/1/desactivar",
+        frozenset({"administrador"}),
     ),
 )
 
@@ -427,6 +451,80 @@ def _caso_exito(endpoint_id: str, rol: str, db: Session) -> Caso:
             200,
             expected={"id": solicitud.id, "estado": "presupuestada"},
         )
+    if endpoint_id == "patch-solicitud-aceptar":
+        usuario = crear_usuario(db, rol="cliente")
+        servicio = crear_servicio(db)
+        solicitud = crear_solicitud(
+            db,
+            cliente=usuario,
+            servicio=servicio,
+            estado="presupuestada",
+            monto_presupuesto=Decimal("15000.00"),
+        )
+        return Caso(
+            "cliente",
+            usuario,
+            "patch",
+            f"/solicitudes/{solicitud.id}/aceptar",
+            None,
+            200,
+            expected={
+                "id": solicitud.id,
+                "cliente_id": usuario.id,
+                "servicio_id": servicio.id,
+                "estado": "aceptada",
+            },
+        )
+    if endpoint_id == "patch-solicitud-rechazar":
+        usuario = crear_usuario(db, rol="cliente")
+        servicio = crear_servicio(db)
+        solicitud = crear_solicitud(
+            db,
+            cliente=usuario,
+            servicio=servicio,
+            estado="presupuestada",
+            monto_presupuesto=Decimal("15000.00"),
+        )
+        return Caso(
+            "cliente",
+            usuario,
+            "patch",
+            f"/solicitudes/{solicitud.id}/rechazar",
+            None,
+            200,
+            expected={
+                "id": solicitud.id,
+                "cliente_id": usuario.id,
+                "servicio_id": servicio.id,
+                "estado": "rechazada",
+            },
+        )
+    if endpoint_id == "patch-solicitud-finalizar":
+        usuario = crear_usuario(db, rol="profesional")
+        perfil = crear_perfil(db, usuario=usuario)
+        servicio = crear_servicio(db, perfil=perfil)
+        cliente = crear_usuario(db, rol="cliente")
+        solicitud = crear_solicitud(
+            db,
+            cliente=cliente,
+            servicio=servicio,
+            estado="aceptada",
+            monto_presupuesto=Decimal("15000.00"),
+        )
+        return Caso(
+            "profesional",
+            usuario,
+            "patch",
+            f"/solicitudes/{solicitud.id}/finalizar",
+            None,
+            200,
+            expected={
+                "id": solicitud.id,
+                "cliente_id": cliente.id,
+                "servicio_id": servicio.id,
+                "estado": "finalizada",
+            },
+        )
     if endpoint_id == "post-valoracion":
         usuario = crear_usuario(db, rol="cliente")
         solicitud = crear_solicitud(db, cliente=usuario, estado="finalizada")
@@ -441,6 +539,23 @@ def _caso_exito(endpoint_id: str, rol: str, db: Session) -> Caso:
                 "solicitud_id": solicitud.id,
                 "puntaje": 5,
                 "comentario": None,
+            },
+        )
+    if endpoint_id == "patch-usuarios-desactivar":
+        admin = crear_usuario(db, rol="administrador")
+        objetivo = crear_usuario(db, rol="cliente")
+        return Caso(
+            "administrador",
+            admin,
+            "patch",
+            f"/usuarios/{objetivo.id}/desactivar",
+            None,
+            200,
+            expected={
+                "id": objetivo.id,
+                "email": objetivo.email,
+                "rol": "cliente",
+                "activo": False,
             },
         )
     raise AssertionError(f"Endpoint sin caso de exito: {endpoint_id}")
@@ -483,6 +598,21 @@ EXITO_CASES = [
         id="patch-solicitud-presupuesto-profesional",
     ),
     pytest.param(
+        "patch-solicitud-aceptar",
+        "cliente",
+        id="patch-solicitud-aceptar-cliente",
+    ),
+    pytest.param(
+        "patch-solicitud-rechazar",
+        "cliente",
+        id="patch-solicitud-rechazar-cliente",
+    ),
+    pytest.param(
+        "patch-solicitud-finalizar",
+        "profesional",
+        id="patch-solicitud-finalizar-profesional",
+    ),
+    pytest.param(
         "patch-desactivar-servicio",
         "profesional",
         id="patch-desactivar-servicio-profesional",
@@ -496,6 +626,11 @@ EXITO_CASES = [
     pytest.param("get-servicios", "profesional", id="get-servicios-profesional"),
     pytest.param("get-servicios", "administrador", id="get-servicios-administrador"),
     pytest.param("post-valoracion", "cliente", id="post-valoracion-cliente"),
+    pytest.param(
+        "patch-usuarios-desactivar",
+        "administrador",
+        id="patch-usuarios-desactivar-administrador",
+    ),
 ]
 
 
@@ -678,6 +813,106 @@ def _caso_404(case_id: str, db: Session) -> Caso:
             404,
             "Perfil no encontrado",
         )
+    if case_id == "aceptar-solicitud-inexistente":
+        return Caso(
+            "cliente",
+            crear_usuario(db, rol="cliente"),
+            "patch",
+            "/solicitudes/999999/aceptar",
+            None,
+            404,
+            DETALLE_SOLICITUD_NO_ENCONTRADA,
+        )
+    if case_id == "aceptar-solicitud-ajena":
+        cliente = crear_usuario(db, rol="cliente")
+        servicio = crear_servicio(db)
+        solicitud = crear_solicitud(
+            db,
+            cliente=cliente,
+            servicio=servicio,
+            estado="presupuestada",
+            monto_presupuesto=Decimal("100.00"),
+        )
+        otro_cliente = crear_usuario(db, rol="cliente")
+        return Caso(
+            "cliente",
+            otro_cliente,
+            "patch",
+            f"/solicitudes/{solicitud.id}/aceptar",
+            None,
+            404,
+            DETALLE_SOLICITUD_NO_ENCONTRADA,
+        )
+    if case_id == "rechazar-solicitud-inexistente":
+        return Caso(
+            "cliente",
+            crear_usuario(db, rol="cliente"),
+            "patch",
+            "/solicitudes/999999/rechazar",
+            None,
+            404,
+            DETALLE_SOLICITUD_NO_ENCONTRADA,
+        )
+    if case_id == "rechazar-solicitud-ajena":
+        cliente = crear_usuario(db, rol="cliente")
+        servicio = crear_servicio(db)
+        solicitud = crear_solicitud(
+            db,
+            cliente=cliente,
+            servicio=servicio,
+            estado="presupuestada",
+            monto_presupuesto=Decimal("100.00"),
+        )
+        otro_cliente = crear_usuario(db, rol="cliente")
+        return Caso(
+            "cliente",
+            otro_cliente,
+            "patch",
+            f"/solicitudes/{solicitud.id}/rechazar",
+            None,
+            404,
+            DETALLE_SOLICITUD_NO_ENCONTRADA,
+        )
+    if case_id == "finalizar-solicitud-inexistente":
+        return Caso(
+            "profesional",
+            crear_usuario(db, rol="profesional"),
+            "patch",
+            "/solicitudes/999999/finalizar",
+            None,
+            404,
+            DETALLE_SOLICITUD_NO_ENCONTRADA,
+        )
+    if case_id == "finalizar-solicitud-ajena":
+        perfil = crear_perfil(db)
+        servicio = crear_servicio(db, perfil=perfil)
+        solicitud = crear_solicitud(
+            db,
+            servicio=servicio,
+            estado="aceptada",
+            monto_presupuesto=Decimal("100.00"),
+        )
+        otro_profesional = crear_usuario(db, rol="profesional")
+        crear_perfil(db, usuario=otro_profesional)
+        return Caso(
+            "profesional",
+            otro_profesional,
+            "patch",
+            f"/solicitudes/{solicitud.id}/finalizar",
+            None,
+            404,
+            DETALLE_SOLICITUD_NO_ENCONTRADA,
+        )
+    if case_id == "usuario-inexistente":
+        return Caso(
+            "administrador",
+            crear_usuario(db, rol="administrador"),
+            "patch",
+            "/usuarios/999999/desactivar",
+            None,
+            404,
+            "Usuario no encontrado",
+        )
     raise AssertionError(f"Caso 404 desconocido: {case_id}")
 
 
@@ -694,6 +929,13 @@ CASOS_404 = (
     "presupuesto-solicitud-inexistente",
     "presupuesto-solicitud-ajena",
     "perfil-valoraciones-inexistente",
+    "aceptar-solicitud-inexistente",
+    "aceptar-solicitud-ajena",
+    "rechazar-solicitud-inexistente",
+    "rechazar-solicitud-ajena",
+    "finalizar-solicitud-inexistente",
+    "finalizar-solicitud-ajena",
+    "usuario-inexistente",
 )
 
 

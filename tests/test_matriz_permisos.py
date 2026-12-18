@@ -89,6 +89,13 @@ ENDPOINTS = (
         {"titulo": "Titulo matriz editado"},
     ),
     Endpoint(
+        "patch-desactivar-servicio",
+        "patch",
+        "/servicios/1/desactivar",
+        frozenset({"profesional", "administrador"}),
+    ),
+    Endpoint("get-servicios", "get", "/servicios", frozenset(ROLES)),
+    Endpoint(
         "post-solicitudes",
         "post",
         "/solicitudes",
@@ -113,6 +120,13 @@ ENDPOINTS = (
         "/solicitudes/1/presupuesto",
         frozenset({"profesional"}),
         {"monto_presupuesto": "100.00"},
+    ),
+    Endpoint(
+        "post-valoracion",
+        "post",
+        "/solicitudes/1/valoracion",
+        frozenset({"cliente"}),
+        {"puntaje": 5},
     ),
 )
 
@@ -284,6 +298,33 @@ def _caso_exito(endpoint_id: str, rol: str, db: Session) -> Caso:
             200,
             expected={"id": servicio.id, "titulo": "Titulo matriz editado"},
         )
+    if endpoint_id == "patch-desactivar-servicio":
+        servicio = crear_servicio(db)
+        usuario = (
+            servicio.perfil.usuario
+            if rol == "profesional"
+            else crear_usuario(db, rol="administrador")
+        )
+        return Caso(
+            rol,
+            usuario,
+            "patch",
+            f"/servicios/{servicio.id}/desactivar",
+            None,
+            200,
+            expected={"id": servicio.id, "activo": False},
+        )
+    if endpoint_id == "get-servicios":
+        servicio = crear_servicio(db)
+        return Caso(
+            rol,
+            crear_usuario(db, rol=rol),
+            "get",
+            "/servicios",
+            None,
+            200,
+            expected_item={"id": servicio.id, "activo": True},
+        )
     if endpoint_id == "post-solicitudes":
         servicio = crear_servicio(db)
         usuario = crear_usuario(db, rol="cliente")
@@ -359,6 +400,22 @@ def _caso_exito(endpoint_id: str, rol: str, db: Session) -> Caso:
             200,
             expected={"id": solicitud.id, "estado": "presupuestada"},
         )
+    if endpoint_id == "post-valoracion":
+        usuario = crear_usuario(db, rol="cliente")
+        solicitud = crear_solicitud(db, cliente=usuario, estado="finalizada")
+        return Caso(
+            "cliente",
+            usuario,
+            "post",
+            f"/solicitudes/{solicitud.id}/valoracion",
+            {"puntaje": 5},
+            201,
+            expected={
+                "solicitud_id": solicitud.id,
+                "puntaje": 5,
+                "comentario": None,
+            },
+        )
     raise AssertionError(f"Endpoint sin caso de exito: {endpoint_id}")
 
 
@@ -385,6 +442,20 @@ EXITO_CASES = [
         "profesional",
         id="patch-solicitud-presupuesto-profesional",
     ),
+    pytest.param(
+        "patch-desactivar-servicio",
+        "profesional",
+        id="patch-desactivar-servicio-profesional",
+    ),
+    pytest.param(
+        "patch-desactivar-servicio",
+        "administrador",
+        id="patch-desactivar-servicio-administrador",
+    ),
+    pytest.param("get-servicios", "cliente", id="get-servicios-cliente"),
+    pytest.param("get-servicios", "profesional", id="get-servicios-profesional"),
+    pytest.param("get-servicios", "administrador", id="get-servicios-administrador"),
+    pytest.param("post-valoracion", "cliente", id="post-valoracion-cliente"),
 ]
 
 

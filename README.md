@@ -374,11 +374,11 @@ curl -fsS -X PATCH "http://localhost:8000/solicitudes/$SOLICITUD_ID/finalizar" \
 
 Solo se admite una valoración por solicitud propia finalizada.
 
-Las validaciones se aplican en este orden:
+**Acceso:** la ruta requiere un token válido y el rol `cliente`. Sin token o con un token inválido responde 401; un `profesional` o un `administrador` reciben 403.
 
-1. **Autenticación y rol.** Sin token o con un token inválido responde 401; un `profesional` o un `administrador` reciben 403.
-2. **Cuerpo de entrada.** FastAPI y Pydantic validan el cuerpo antes de ejecutar el servicio: un `puntaje` fuera de 1 a 5, que no sea entero (`true`, `"5"`) o campos extra responden 422.
-3. **Reglas de negocio.** Si el cuerpo es válido, el servicio comprueba, en este orden:
+**Validación del cuerpo:** FastAPI y Pydantic validan el cuerpo antes de ejecutar el servicio. Un `puntaje` fuera de 1 a 5, que no sea entero (`true`, `"5"`) o la presencia de campos extra responden 422.
+
+**Validaciones de negocio:** si el cuerpo es válido, el servicio comprueba, en este orden:
 
 | Validación | Si falla |
 | --- | --- |

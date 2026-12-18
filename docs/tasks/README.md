@@ -59,6 +59,11 @@ Coordinar cambios en `app/main.py`, `app/models/`, `app/db/`, `app/core/config.p
   - [6.5 Infraestructura final](etapa-6/6.5-verificacion-infraestructura.md) — PARCIAL
   - [6.6 Ensayo de demostración](etapa-6/6.6-ensayo-demostracion.md) — PENDIENTE
   - [Estado actual](etapa-6/estado-actual.md)
+- [Etapa 7 — Entrega (sin desarrollo)](etapa-7/README.md)
+  - [7.1 Verificación final](etapa-7/7.1-verificacion-final.md) — PENDIENTE de acreditar
+  - [7.2 Repositorio final](etapa-7/7.2-repositorio-final.md) — PENDIENTE de acreditar
+  - [7.3 Entrega y demostración](etapa-7/7.3-entrega-demostracion.md) — PENDIENTE de acreditar
+  - [Estado actual](etapa-7/estado-actual.md)
 
 ## Fuente de fechas y secuencia
 

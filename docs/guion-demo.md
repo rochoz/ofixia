@@ -1,13 +1,14 @@
 # Guion de la demo: flujo completo de Ofixia (tarea 5.10)
 
 - **Responsable:** Magali Giubi. **Apoyo:** Ezequiel Prestes.
-- **Commit de referencia:** ejecutado sobre `283d641`; revisado contra `74b2262` (`main` del 18/12/2026). Entre esos commits no cambió nada en `app/`, `alembic/`, `docker-compose.yml`, `Dockerfile` ni `.env.example`: solo documentación.
+- **Commit de la ejecución manual:** `283d641` (18/12/2026). Es el único commit sobre el que hay evidencia de ejecución de este guion.
+- **Estado actual de `main`:** `4af67ee`. Respecto de `283d641` agrega la corrección de errores de validación en autenticación (PR #33) y la desactivación administrativa de usuarios (PR #31). El guion no se volvió a ejecutar sobre `4af67ee`.
 - **Dónde se ejecuta:** Swagger UI en `http://localhost:8000/docs`.
 - **Estado:** ejecutado a mano en `/docs` por Magali Giubi el 18/12/2026: recorrido principal completo (15 de 15), comprobaciones A y B y rama de rechazo (R1 a R5), todos con la respuesta esperada. **Falta que otra persona lo siga sin ayuda** (criterio de la tarea 5.10).
 
 ## Correspondencia con lo implementado
 
-Cada paso usa una ruta que existe en `app/routers/` en el commit de referencia y figura en la sección «Uso de la API» del README:
+Cada paso usa una ruta que existe en `app/routers/` tanto en `283d641` como en `4af67ee`, y figura en la sección «Uso de la API» del README:
 
 | Pasos | Requisito | Rutas |
 | --- | --- | --- |
@@ -21,7 +22,7 @@ Cada paso usa una ruta que existe en `app/routers/` en el commit de referencia y
 | 12, A, C | RF-09 | `POST /solicitudes/{solicitud_id}/valoracion` (`app/routers/valoraciones.py`) |
 | 13, 14 | RF-10 | `GET /solicitudes`, `GET /solicitudes/{solicitud_id}` |
 
-Lo que no está implementado figura en la sección 4 como bloqueado, igual que en el README.
+Lo que no está implementado figura en la sección 4 como bloqueado.
 
 ## 1. Antes de empezar
 
@@ -103,12 +104,13 @@ Hacerla antes del paso 15, porque usa un servicio activo.
 
 ## 4. Pasos bloqueados
 
-No tienen ruta aprobada en el commit de referencia. No se ejecutan ni se muestran como disponibles:
+No tienen ruta aprobada en `4af67ee`. No se ejecutan ni se muestran como disponibles:
 
 - Editar el perfil profesional (RF-03, edición).
 - Consultar las valoraciones de un profesional (parte de RF-05).
-- Desactivar usuarios (SRS §2.1).
 - Operaciones del administrador dentro del recorrido (pendiente de definición del equipo).
+
+La desactivación administrativa de usuarios (`PATCH /usuarios/{usuario_id}/desactivar`, rol `administrador`) ya está integrada en `main` (PR #31), después de la ejecución manual. No forma parte del recorrido de este guion y no se ejecutó con él.
 
 ## 5. Registro de ejecución
 

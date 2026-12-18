@@ -2,14 +2,15 @@
 
 - **Commit de referencia:** `d4e12ecfbf7945dbcbf057c8a4a65fc89e7393d5` — `Merge pull request #23 from rochoz/feature/rf08-estados-solicitudes`. Se alcanzó desde `e37b2b284159a48c20f5c2b483f08e25f474b1f8` mediante `git fetch origin` y `git merge --ff-only origin/main` (PR #22 ya estaba incluida en ese base).
 - **Rama de trabajo:** `docs/etapa-5-markdown`, creada desde ese `main` actualizado. No se reutilizó `docs/etapa-5` ni se crearon worktrees.
-- **Baseline histórico:** las guías 5.1–5.10 se redactaron sobre `e303ce567bfdb0d18ca90c49bc41323ce448d98b`. Ese estado se conserva como registro histórico; este documento describe el estado vigente y no reescribe las guías históricas.
+- **Baseline histórico:** las guías registran como referencia histórica `e303ce567bfdb0d18ca90c49bc41323ce448d98b`. Este documento describe el estado vigente en el commit de referencia.
 - **Fecha de la revisión:** 18/12/2026.
 
 ## 1. Funcionalidades implementadas y evidencia
 
 | Requisito | Operación verificada | Evidencia |
 |---|---|---|
-| RF-01 / RF-02 | `POST /registro` (solo `cliente` o `profesional`) y `POST /login` (JWT); administrador excluido del registro público | `app/routers/auth.py`, `app/schemas/auth.py`, `tests/test_auth.py`, matriz pública en `docs/matriz-permisos.md` |
+| RF-01 | `POST /registro` (solo `cliente` o `profesional`) y `POST /login` (JWT); administrador excluido del registro público | `app/routers/auth.py`, `app/schemas/auth.py`, `tests/test_auth.py`, matriz pública en `docs/matriz-permisos.md` |
+| RF-02 | `POST /categorias` para crear y `PATCH /categorias/{categoria_id}` para editar o desactivar (`activa: false`), solo administrador. `GET /categorias` permite listar a cualquier usuario autenticado | `app/routers/categorias.py`, `app/schemas/categorias.py`, `app/services/categorias.py`, `tests/routers/test_categorias.py`, `docs/matriz-permisos.md` |
 | Identidad administrativa | Usuario inicial creado por la migración alembic desde `ADMIN_EMAIL` y `ADMIN_PASSWORD_HASH` (`bcrypt`), no por registro público | `README.md` §«Configuración y ejecución», `alembic/versions/20261212_01_initial_schema_and_seed.py` |
 | RF-03 (creación) | `POST /perfiles` para el profesional autenticado | `app/routers/perfiles.py`, `docs/matriz-permisos.md`, `tests/routers/test_perfiles.py` |
 | RF-04 | Alta `POST /servicios`, edición `PATCH /servicios/{servicio_id}` y desactivación `PATCH /servicios/{servicio_id}/desactivar` (profesional dueño o administrador) | `app/routers/servicios.py`, `app/services/servicios.py`, `docs/matriz-permisos.md`, `tests/routers/test_servicios.py` |
@@ -59,8 +60,9 @@
 
 - El análisis se basa en lectura de código y contratos en `d4e12ec`, más los dos comandos citados en §4. No hay resultado de pytest por la incompatibilidad de entorno indicada.
 - No se ejecutaron Docker/Compose, Swagger UI, flujos con tokens reales ni pruebas en otro equipo; por lo tanto ninguno de esos ítems se declara aprobado.
-- Los documentos 5.1, 5.3, 5.5, 5.6 y 5.9 se conservan como registro histórico/procedimental; sus «estados observados» describen `e303ce5` y no se reescribieron.
-- Los documentos 5.2, 5.4, 5.7, 5.8 y 5.10, el README del índice y este archivo contienen las únicas correcciones editoriales; ninguna introduce endpoints, permisos, resultados de pruebas ni funcionalidades nuevas.
+- Las guías 5.1, 5.3, 5.5, 5.6 y 5.9 se presentan como registro histórico/procedimental. Los originales de esas guías no están disponibles en el historial Git inspeccionado para comparar su contenido. No se pudo verificar su identidad con los originales.
+- Para interpretar los estados históricos de 5.3 (§4 y §7) y 5.9 (§4), contrastar las referencias a operaciones pendientes con las funcionalidades y los pendientes del presente documento (§§1–2). En `d4e12ec`, la desactivación de servicios, RF-08 y RF-09 están implementados; la búsqueda RF-05 también está implementada y la consulta de valoraciones sigue pendiente.
+- Esta incorporación es documental y no introduce endpoints, permisos, resultados de pruebas ni funcionalidades nuevas.
 - No se modificaron `README.md` raíz, `docs/matriz-permisos.md`, `docs/contratos-modulos.md`, `docs/contratos-seguridad.md`, código de aplicación, modelos, migraciones ni configuración Docker.
 
 ## 6. Referencias

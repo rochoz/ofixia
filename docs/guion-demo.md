@@ -22,7 +22,7 @@ Cada paso usa una ruta que existe en `app/routers/` tanto en `283d641` como en `
 | 12, A, C | RF-09 | `POST /solicitudes/{solicitud_id}/valoracion` (`app/routers/valoraciones.py`) |
 | 13, 14 | RF-10 | `GET /solicitudes`, `GET /solicitudes/{solicitud_id}` |
 
-Lo que no está implementado figura en la sección 4 como bloqueado.
+Los pasos que no se ejecutaron durante la prueba se identifican en la sección 4.
 
 ## 1. Antes de empezar
 

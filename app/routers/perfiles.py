@@ -1,5 +1,4 @@
-"""HTTP endpoints for professional profiles (RF-03, task 3.12, and RF-05
-rating lookup, task 4.6)."""
+"""HTTP endpoints for professional profiles (RF-03, tasks 3.12 and 4.5)."""
 
 from typing import Annotated
 
@@ -12,11 +11,14 @@ from app.models import PerfilProfesional, Valoracion
 from app.schemas.perfiles import (
     PerfilProfesionalCreate,
     PerfilProfesionalResponse,
+    PerfilProfesionalUpdate,
 )
 from app.schemas.valoraciones import ValoracionConsultaResponse
 from app.services.perfiles import (
+    PerfilNoEncontradoError,
     PerfilProfesionalDuplicadoError,
     crear_perfil_profesional,
+    editar_perfil_profesional,
 )
 from app.services.valoraciones import (
     PerfilNoEncontradoError,
@@ -79,6 +81,32 @@ def listar_valoraciones_de_perfil(
     """
     try:
         return listar_valoraciones_service(db, perfil_id=perfil_id)
+@router.patch("/{perfil_id}", response_model=PerfilProfesionalResponse)
+def editar_perfil(
+    perfil_id: int,
+    body: PerfilProfesionalUpdate,
+    db: DbSession,
+    user: ProfessionalUser,
+) -> PerfilProfesional:
+    """Edit fields of the caller's own professional profile (task 4.5).
+
+    Missing profiles and profiles owned by another professional both answer
+    404 with the same body so the existence of foreign resources is not
+    revealed. Omitted fields keep their value; an explicit null clears the
+    nullable column.
+    """
+    update_kwargs: dict[str, object] = {}
+    for campo in ("nombre", "presentacion", "localidad", "telefono"):
+        if campo in body.model_fields_set:
+            update_kwargs[campo] = getattr(body, campo)
+
+    try:
+        return editar_perfil_profesional(
+            db,
+            usuario_id=user.id,
+            perfil_id=perfil_id,
+            **update_kwargs,
+        )
     except PerfilNoEncontradoError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

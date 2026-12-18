@@ -1,4 +1,4 @@
-"""Router tests for Service RF-04 (task 3.10).
+"""Router tests for Service RF-04 (tasks 3.10 and 4.4).
 
 They run against the isolated PostgreSQL database configured through
 ``TEST_DATABASE_URL`` and fail explicitly when that variable is unset.
@@ -489,4 +489,150 @@ def test_patch_usuario_inactivo_devuelve_401(
     response = client_with_db.patch(
         f"/servicios/{servicio.id}", json={"titulo": "Inactivo"}
     )
+    assert response.status_code == 401
+
+
+# ---------------------------------------------------------------------------
+# PATCH /servicios/{id}/desactivar — deactivate (task 4.4)
+# ---------------------------------------------------------------------------
+
+
+def test_desactivar_sin_token_devuelve_401(client: TestClient) -> None:
+    """Deactivation also fails closed without credentials."""
+    response = client.patch("/servicios/1/desactivar")
+    assert response.status_code == 401
+    assert response.headers.get("www-authenticate") == "Bearer"
+
+
+def test_desactivar_rol_cliente_devuelve_403(
+    client_with_db: TestClient,
+    client_as: Callable[..., TestClient],
+) -> None:
+    """RF-04 / SRS 2.1: clients never deactivate services."""
+    client_as("cliente")
+    response = client_with_db.patch("/servicios/1/desactivar")
+    assert response.status_code == 403
+    assert response.json() == {"detail": "No tenés permisos para esta acción"}
+
+
+def test_desactivar_como_profesional_desactiva_el_suyo(
+    client_with_db: TestClient,
+    client_as: Callable[..., TestClient],
+    db_session: Session,
+) -> None:
+    """The owning professional deactivates its own service (200 + persisted row)."""
+    servicio = _servicio_de_otro_profesional(db_session)
+
+    _como_profesional(client_as, servicio.perfil.usuario)
+    response = client_with_db.patch(f"/servicios/{servicio.id}/desactivar")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert set(body.keys()) == RESPONSE_KEYS
+    assert body["id"] == servicio.id
+    assert body["activo"] is False
+
+    persistido = db_session.get(Servicio, servicio.id)
+    assert persistido is not None
+    assert persistido.activo is False
+
+
+def test_desactivar_como_profesional_ajeno_devuelve_404(
+    client_with_db: TestClient,
+    client_as: Callable[..., TestClient],
+    db_session: Session,
+) -> None:
+    """A foreign service answers 404 (ocultamiento, contrato de seguridad §7)."""
+    servicio = _servicio_de_otro_profesional(db_session)
+    otro = _crear_profesional_con_perfil(db_session)
+
+    _como_profesional(client_as, otro)
+    response = client_with_db.patch(f"/servicios/{servicio.id}/desactivar")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Servicio no encontrado"}
+    persistido = db_session.get(Servicio, servicio.id)
+    assert persistido is not None
+    assert persistido.activo is True
+
+
+def test_desactivar_como_profesional_inexistente_devuelve_404(
+    client_with_db: TestClient,
+    client_as: Callable[..., TestClient],
+    db_session: Session,
+) -> None:
+    """A missing service answers 404 with the same body as a foreign one."""
+    usuario = _crear_profesional_con_perfil(db_session)
+
+    _como_profesional(client_as, usuario)
+    response = client_with_db.patch("/servicios/999999/desactivar")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Servicio no encontrado"}
+
+
+def test_desactivar_como_admin_desactiva_servicio_ajeno(
+    client_with_db: TestClient,
+    client_as: Callable[..., TestClient],
+    db_session: Session,
+) -> None:
+    """RF-04 / SRS 2.1: the administrator deactivates any service."""
+    servicio = _servicio_de_otro_profesional(db_session)
+
+    client_as("administrador")
+    response = client_with_db.patch(f"/servicios/{servicio.id}/desactivar")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert set(body.keys()) == RESPONSE_KEYS
+    assert body["id"] == servicio.id
+    assert body["activo"] is False
+
+    persistido = db_session.get(Servicio, servicio.id)
+    assert persistido is not None
+    assert persistido.activo is False
+
+
+def test_desactivar_como_admin_servicio_inexistente_devuelve_404(
+    client_with_db: TestClient,
+    client_as: Callable[..., TestClient],
+) -> None:
+    """The administrator gets 404 for a service that does not exist."""
+    client_as("administrador")
+    response = client_with_db.patch("/servicios/999999/desactivar")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Servicio no encontrado"}
+
+
+def test_desactivar_dos_veces_responde_200(
+    client_with_db: TestClient,
+    client_as: Callable[..., TestClient],
+    db_session: Session,
+) -> None:
+    """Deactivation is idempotent: a second call answers 200 again."""
+    servicio = _servicio_de_otro_profesional(db_session)
+
+    _como_profesional(client_as, servicio.perfil.usuario)
+    primera = client_with_db.patch(f"/servicios/{servicio.id}/desactivar")
+    segunda = client_with_db.patch(f"/servicios/{servicio.id}/desactivar")
+
+    assert primera.status_code == 200
+    assert segunda.status_code == 200
+    assert segunda.json()["activo"] is False
+    persistido = db_session.get(Servicio, servicio.id)
+    assert persistido is not None
+    assert persistido.activo is False
+
+
+def test_desactivar_usuario_inactivo_devuelve_401(
+    client_with_db: TestClient,
+    client_as: Callable[..., TestClient],
+    db_session: Session,
+) -> None:
+    """require_role rejects deactivated accounts with 401 before the role check."""
+    servicio = _servicio_de_otro_profesional(db_session, activo=False)
+
+    _como_profesional(client_as, servicio.perfil.usuario)
+    response = client_with_db.patch(f"/servicios/{servicio.id}/desactivar")
     assert response.status_code == 401

@@ -16,6 +16,7 @@ from app.services.servicios import (
     PerfilNoEncontradoError,
     ServicioNoEncontradoError,
     create_servicio,
+    deactivate_servicio,
     update_servicio,
 )
 from tests.models.conftest import crear_categoria, crear_perfil, crear_usuario
@@ -341,3 +342,128 @@ def test_update_servicio_categoria_inexistente_lanza_error(
     persistido = db_session.get(Servicio, servicio.id)
     assert persistido is not None
     assert persistido.categoria_id == categoria.id
+
+
+# ---------------------------------------------------------------------------
+# deactivate_servicio
+# ---------------------------------------------------------------------------
+
+
+def _servicio_propio(db: Session) -> tuple[PerfilProfesional, Servicio]:
+    """Create a professional profile that owns one active service."""
+    perfil = _perfil_propio(db)
+    categoria = crear_categoria(db)
+    servicio = create_servicio(
+        db,
+        usuario_id=perfil.usuario_id,
+        titulo="Servicio propio",
+        descripcion="Descripción propia",
+        categoria_id=categoria.id,
+    )
+    return perfil, servicio
+
+
+def test_deactivate_servicio_propio_se_desactiva_y_no_elimina_la_fila(
+    db_session: Session,
+) -> None:
+    """The owning professional deactivates its service; the row is kept."""
+    perfil, servicio = _servicio_propio(db_session)
+
+    desactivado = deactivate_servicio(
+        db_session,
+        usuario_id=perfil.usuario_id,
+        rol="profesional",
+        servicio_id=servicio.id,
+    )
+
+    assert desactivado.id == servicio.id
+    assert desactivado.activo is False
+    persistido = db_session.get(Servicio, servicio.id)
+    assert persistido is not None
+    assert persistido.activo is False
+
+
+def test_deactivate_servicio_ajeno_e_inexistente_lanza_mismo_error(
+    db_session: Session,
+) -> None:
+    """A foreign service and a missing one raise the same domain error (404 ocultamiento)."""
+    _dueno, ajeno = _servicio_propio(db_session)
+    otro = _perfil_propio(db_session)
+
+    with pytest.raises(ServicioNoEncontradoError):
+        deactivate_servicio(
+            db_session,
+            usuario_id=otro.usuario_id,
+            rol="profesional",
+            servicio_id=ajeno.id,
+        )
+
+    with pytest.raises(ServicioNoEncontradoError):
+        deactivate_servicio(
+            db_session,
+            usuario_id=otro.usuario_id,
+            rol="profesional",
+            servicio_id=999999,
+        )
+
+    db_session.expire_all()
+    persistido = db_session.get(Servicio, ajeno.id)
+    assert persistido is not None
+    assert persistido.activo is True
+
+
+def test_deactivate_servicio_como_admin_desactiva_servicio_ajeno(
+    db_session: Session,
+) -> None:
+    """The administrator deactivates any service without owning it."""
+    _, servicio = _servicio_propio(db_session)
+
+    desactivado = deactivate_servicio(
+        db_session,
+        usuario_id=999999,
+        rol="administrador",
+        servicio_id=servicio.id,
+    )
+
+    assert desactivado.activo is False
+    persistido = db_session.get(Servicio, servicio.id)
+    assert persistido is not None
+    assert persistido.activo is False
+
+
+def test_deactivate_servicio_admin_servicio_inexistente_lanza_error(
+    db_session: Session,
+) -> None:
+    """The administrator still gets the not-found error for a missing id."""
+    with pytest.raises(ServicioNoEncontradoError):
+        deactivate_servicio(
+            db_session,
+            usuario_id=999999,
+            rol="administrador",
+            servicio_id=999999,
+        )
+
+
+def test_deactivate_servicio_dos_veces_es_idempotente(db_session: Session) -> None:
+    """Deactivating an already inactive service succeeds without error."""
+    perfil, servicio = _servicio_propio(db_session)
+
+    primera = deactivate_servicio(
+        db_session,
+        usuario_id=perfil.usuario_id,
+        rol="profesional",
+        servicio_id=servicio.id,
+    )
+    segunda = deactivate_servicio(
+        db_session,
+        usuario_id=perfil.usuario_id,
+        rol="profesional",
+        servicio_id=servicio.id,
+    )
+
+    assert primera.activo is False
+    assert segunda.activo is False
+    db_session.expire_all()
+    persistido = db_session.get(Servicio, servicio.id)
+    assert persistido is not None
+    assert persistido.activo is False

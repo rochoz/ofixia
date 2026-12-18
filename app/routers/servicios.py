@@ -1,11 +1,10 @@
-"""Service endpoints for RF-04 (publish and edit own services, task 3.10) and
-RF-05 (search active services by category and locality, task 4.9).
+"""Service endpoints for publishing, editing, deactivation and search.
 
-Route paths, status codes and error messages follow the module contract
-approved for this task and the security/authorization rules in
-``docs/contratos-seguridad.md`` (RF-04: role ``profesional``; RF-05: any
-authenticated role; ownership: only the caller's own profile; foreign or
-missing resources answer 404).
+Tasks 3.10, 4.4 and 4.9. Route paths, status codes and error messages follow
+module contracts and security/authorization rules in ``docs/contratos-seguridad.md``.
+Search is available to any authenticated role; professionals own their services,
+and administrators may deactivate any service. Foreign or missing resources
+answer 404.
 """
 
 from typing import Annotated
@@ -24,6 +23,7 @@ from app.services.servicios import (
     PerfilNoEncontradoError,
     ServicioNoEncontradoError,
     create_servicio as create_servicio_service,
+    deactivate_servicio as deactivate_servicio_service,
     search_servicios as search_servicios_service,
     update_servicio as update_servicio_service,
 )
@@ -33,6 +33,10 @@ router = APIRouter(prefix="/servicios", tags=["servicios"])
 DbSession = Annotated[Session, Depends(get_db)]
 CurrentUser = Annotated[AuthenticatedUser, Depends(get_current_user)]
 ProfessionalUser = Annotated[AuthenticatedUser, Depends(require_role("profesional"))]
+DeactivatingUser = Annotated[
+    AuthenticatedUser,
+    Depends(require_role("profesional", "administrador")),
+]
 
 # Both filters are optional; a blank localidad is rejected with the standard
 # FastAPI 422 instead of being silently treated as "not provided".
@@ -141,4 +145,32 @@ def editar_servicio(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="La categoría no está activa",
+        ) from None
+
+
+@router.patch("/{servicio_id}/desactivar", response_model=ServicioResponse)
+def desactivar_servicio(
+    servicio_id: int,
+    db: DbSession,
+    user: DeactivatingUser,
+) -> Servicio:
+    """Deactivate a service (task 4.4).
+
+    The owning professional deactivates its own services; the administrator
+    deactivates any service. Missing services and services owned by another
+    professional both answer 404 with the same body so the existence of
+    foreign resources is not revealed. Deactivating an already inactive
+    service succeeds again (idempotent, 200).
+    """
+    try:
+        return deactivate_servicio_service(
+            db,
+            usuario_id=user.id,
+            rol=user.rol,
+            servicio_id=servicio_id,
+        )
+    except ServicioNoEncontradoError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Servicio no encontrado",
         ) from None

@@ -2,7 +2,7 @@
 
 - **Responsable:** Magali Giubi. **Apoyo:** Ezequiel Prestes.
 - **Commit de la ejecución manual:** `283d641` (18/12/2026). Es el único commit sobre el que hay evidencia de ejecución de este guion.
-- **Estado actual de `main`:** `4af67ee`. Respecto de `283d641` agrega la corrección de errores de validación en autenticación (PR #33) y la desactivación administrativa de usuarios (PR #31). El guion no se volvió a ejecutar sobre `4af67ee`.
+- **Estado actual de `main`:** `b4f4c32`. Respecto de `283d641` agrega la corrección de errores de validación en autenticación (PR #33) y la desactivación administrativa de usuarios (PR #31). No hay evidencia de una nueva ejecución del guion sobre `b4f4c32`.
 - **Dónde se ejecuta:** Swagger UI en `http://localhost:8000/docs`.
 - **Estado:** ejecutado a mano en `/docs` por Magali Giubi el 18/12/2026: recorrido principal completo (15 de 15), comprobaciones A y B y rama de rechazo (R1 a R5), todos con la respuesta esperada. **Falta que otra persona lo siga sin ayuda** (criterio de la tarea 5.10).
 
@@ -102,9 +102,9 @@ Hacerla antes del paso 15, porque usa un servicio activo.
 | R4 | CLI | `PATCH /solicitudes/{id de R2}/rechazar` | sin cuerpo | **200**, `"estado": "rechazada"` | ✅ |
 | R5 | PRO | `PATCH /solicitudes/{id de R2}/finalizar` | sin cuerpo | **409** «La solicitud no puede finalizarse en su estado actual» (`rechazada` es final) | ✅ |
 
-## 4. Pasos bloqueados
+## 4. Pasos no ejecutados en la prueba
 
-No tienen ruta aprobada en `4af67ee`. No se ejecutan ni se muestran como disponibles:
+La ejecución manual se realizó sobre `283d641`. Desde entonces, `main` avanzó hasta `b4f4c32` e incorporó la desactivación administrativa de usuarios (PR #31). Los siguientes pasos no se ejecutaron en esa prueba:
 
 - Editar el perfil profesional (RF-03, edición).
 - Consultar las valoraciones de un profesional (parte de RF-05).

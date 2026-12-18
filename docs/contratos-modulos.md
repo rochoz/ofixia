@@ -85,6 +85,32 @@ la parte 2 (tarea 4.4) define la desactivación.
 Los errores de autenticación y autorización son `401` y `403`,
 respectivamente; los errores de validación del body son `422`.
 
+## Contrato implementado: búsqueda de servicios (RF-05, tarea 4.9)
+
+### `GET /servicios`
+
+- Requiere autenticación; está disponible para cualquier rol autenticado
+  (`cliente`, `profesional` o `administrador`).
+- Acepta los siguientes parámetros de consulta, ambos opcionales:
+  - `categoria_id`: entero mayor que cero. Filtra por coincidencia exacta con
+    la categoría del servicio.
+  - `localidad`: texto no vacío. Se recortan los espacios extremos y se compara
+    sin distinguir mayúsculas/minúsculas con la localidad del perfil
+    profesional.
+- Si se envían ambos filtros, deben cumplirse simultáneamente (AND). Un perfil
+  sin localidad no coincide cuando se aplica el filtro `localidad`.
+- Devuelve únicamente servicios con `activo = true`. No aplica un filtro
+  adicional por actividad de la categoría.
+- Una categoría inexistente usada como filtro no produce `404`: si no hay
+  coincidencias, la búsqueda responde `200` con una lista vacía.
+- Responde `200` con una lista de la representación pública
+  `ServicioResponse` (`id`, `categoria_id`, `titulo`, `descripcion`,
+  `condiciones` y `activo`).
+- Los resultados se ordenan por `id` ascendente. El endpoint no define
+  parámetros de paginación y devuelve la lista completa que coincide.
+- Responde `401` si falta la autenticación y `422` si `categoria_id` no es un
+  entero positivo, o si `localidad` está vacía o contiene solo espacios.
+
 ## Modelo y relaciones
 
 El SRS define Usuario, PerfilProfesional, Categoria, Servicio, Solicitud y Valoracion. Las relaciones acordadas son:

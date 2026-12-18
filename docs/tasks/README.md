@@ -36,6 +36,7 @@ Coordinar cambios en `app/main.py`, `app/models/`, `app/db/`, `app/core/config.p
 - [Etapa 2 — Fundaciones](etapa-2/README.md): tareas [2.1](etapa-2/2.1-der-entidades.md), [2.2](etapa-2/2.2-infraestructura-docker.md), [2.3](etapa-2/2.3-configuracion-sqlalchemy-alembic.md), [2.4](etapa-2/2.4-contrato-seguridad.md), [2.5](etapa-2/2.5-contrato-modulos.md), [2.6](etapa-2/2.6-modelos-sqlalchemy.md), [2.7](etapa-2/2.7-migracion-inicial.md), [2.8](etapa-2/2.8-fixtures-testing.md), [2.9](etapa-2/2.9-issues-etapas-posteriores.md).
 - [Etapa 3 — Arranque de módulos](etapa-3/3.1-reunion-arranque.md) (guías 3.1 a 3.14 en esta carpeta).
 - [Etapa 4 — Implementación e integración](etapa-4/README.md); fechas y secuencia en Roadmap v3.0.
+- [Etapa 5 — Integración de extremo a extremo y auditoría](etapa-5/README.md): guías [5.1](etapa-5/5.1-integracion-final.md) a [5.10](etapa-5/5.10-guion-demo.md) y [estado actual](etapa-5/estado-actual.md).
 
 ## Fuente de fechas y secuencia
 

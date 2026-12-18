@@ -89,9 +89,5 @@ def ensure_owner(
     current_user: AuthenticatedUser,
     owner_id: int,
 ) -> None:
-    """Verifica que el usuario autenticado sea dueño del recurso."""
-    if current_user.id != owner_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="No tenés permisos para esta acción",
-        )
+    """Stub del helper de propiedad, pendiente de implementacion."""
+    raise NotImplementedError

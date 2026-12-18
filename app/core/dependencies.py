@@ -89,11 +89,5 @@ def ensure_owner(
     current_user: AuthenticatedUser,
     owner_id: int,
 ) -> None:
-    """Verifica que el usuario autenticado sea dueno del recurso.
-
-    STUB: la propiedad se valida en cada endpoint. No consulta la base ni
-    autoriza todavia, asi que no es un control de seguridad activo.
-    """
-    raise NotImplementedError(
-        "ensure_owner es un stub de contrato pendiente de implementacion."
-    )
+    """Stub del helper de propiedad, pendiente de implementacion."""
+    raise NotImplementedError

@@ -26,7 +26,7 @@ El [estado de etapa 5](../etapa-5/estado-actual.md) registra antecedentes en `d4
 - 6.1 depende de 5.9, 5.3 y 5.4. Faltan resultados completos y el cierre de hallazgos.
 - 6.2, 6.4 y 6.5 dependen de 6.1.
 - 6.3 depende de 5.8 y 5.10. 6.6 depende de 6.3 y 5.10.
-- La edición de perfil RF-03, la consulta de valoraciones RF-05 y la desactivación de usuarios siguen pendientes según la inspección de base. Su resolución corresponde a los responsables de etapas anteriores.
+- La revisión histórica `283d641` registró pendientes de edición de perfil, consulta de valoraciones y baja de usuarios. Las tres operaciones están implementadas y documentadas en los contratos vigentes. La evidencia de ejecución y el cierre de las tareas de etapa 6 requieren verificación.
 
 ## Contradicciones y ambigüedades
 
@@ -34,7 +34,7 @@ El [estado de etapa 5](../etapa-5/estado-actual.md) registra antecedentes en `d4
 - 5.9 es la prueba n.º 2. 6.2 pide repetirla y entregar un segundo informe.
 - La tarea 6.3 de §5.4 remite al desglose guiado de §6.3 del Roadmap.
 - La variante `ruff check ..` no coincide con la referencia del Roadmap, que indica `ruff check .`.
-- Hay operaciones implementadas que el contrato de seguridad mantiene pendientes y rutas RF-08 ausentes de la matriz publicada. Coordinar su revisión con los responsables.
+- Las rutas RF-08 y las operaciones antes pendientes figuran en los contratos y la matriz actuales. Revisar resultados de ejecución antes de cerrar las verificaciones.
 - Los estados de etapas 4 y 5 corresponden a SHA anteriores. El cierre H4 y la evidencia de etapa 5 requieren confirmación antes de declarar H6.
 
 ## Fuentes y cierre

@@ -1,13 +1,14 @@
-"""Operaciones de dominio para Valoraciones (RF-09)."""
+"""Operaciones de dominio para Valoraciones (RF-09 y consulta RF-05)."""
 
 from __future__ import annotations
 
 from datetime import UTC, datetime
 
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.models import Solicitud, Valoracion
+from app.models import PerfilProfesional, Servicio, Solicitud, Valoracion
 from app.services.solicitudes import SolicitudNoEncontradaError
 
 ESTADO_VALORABLE = "finalizada"
@@ -21,6 +22,10 @@ class SolicitudNoFinalizadaError(Exception):
 
 class ValoracionDuplicadaError(Exception):
     """Raised when the request already has a rating."""
+
+
+class PerfilNoEncontradoError(Exception):
+    """Raised when the professional profile does not exist."""
 
 
 def valorar_solicitud(
@@ -71,6 +76,33 @@ def valorar_solicitud(
         raise
     db.refresh(valoracion)
     return valoracion
+
+
+def listar_valoraciones_de_perfil(db: Session, *, perfil_id: int) -> list[Valoracion]:
+    """Return the ratings of one professional profile (RF-05, task 4.6).
+
+    Read-only operation: it never commits. The rows travel from ``Valoracion``
+    through ``Solicitud`` and ``Servicio`` up to the owning profile, so only
+    the ratings of the requested professional are returned (Roadmap 6.3). A
+    missing profile raises ``PerfilNoEncontradoError`` so the API answers 404;
+    an existing profile without ratings yields an empty list. Results keep a
+    deterministic order by rating id.
+    """
+    perfil_existe = db.scalar(
+        select(PerfilProfesional.id).where(PerfilProfesional.id == perfil_id)
+    )
+    if perfil_existe is None:
+        raise PerfilNoEncontradoError
+
+    stmt = (
+        select(Valoracion)
+        .join(Valoracion.solicitud)
+        .join(Solicitud.servicio)
+        .join(Servicio.perfil)
+        .where(PerfilProfesional.id == perfil_id)
+        .order_by(Valoracion.id)
+    )
+    return list(db.scalars(stmt).all())
 
 
 def _restriccion_violada(exc: IntegrityError) -> str | None:

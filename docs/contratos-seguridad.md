@@ -170,12 +170,12 @@ Las rutas HTTP que aún no fueron acordadas en el contrato de su módulo se iden
 | `POST /registro` (RF-01) | No | Público | N/A | N/A | Rol `administrador` o inválido: **422**; email duplicado: **409**; límite excedido: **429**. |
 | `POST /login` (RF-01) | No | Público | N/A | Usuario `activo = true` | Credenciales inválidas: **401**; inactivo: **403**; límite excedido: **429**. |
 | Crear/editar/desactivar categoría (RF-02) — *ruta pendiente* | Sí | `administrador` | N/A | N/A | Auth: **401**; rol: **403**; inexistente: **404**. |
-| Desactivar usuario (SRS §2.1) — *ruta pendiente* | Sí | `administrador` | N/A | N/A | Auth: **401**; rol: **403**; inexistente: **404**. |
+| `PATCH /usuarios/{id}/desactivar` (SRS §2.1) | Sí | `administrador` | N/A | N/A (idempotente: **200** si ya está inactivo) | Auth: **401**; rol: **403**; inexistente: **404**. |
 | `PATCH /servicios/{id}/desactivar` (RF-04) | Sí | `profesional` o `administrador` | Profesional: solo servicios propios; administrador: cualquier servicio | N/A | Auth: **401**; cliente y roles no autorizados: **403**; servicio inexistente o ajeno al profesional: **404**. |
-| Crear/editar perfil profesional (RF-03) — *ruta pendiente* | Sí | `profesional` | Solo perfil propio (`usuario_id == current_user.id`). No puede modificar `rol` ni `activo`. | N/A | Auth: **401**; rol: **403**; propiedad: **404** (ocultamiento); inexistente: **404**. |
+| Crear/editar perfil profesional (RF-03): `POST /perfiles`, `PATCH /perfiles/{perfil_id}` | Sí | `profesional` | Solo perfil propio (`usuario_id == current_user.id`). No puede modificar `rol` ni `activo`. | N/A | Auth: **401**; rol: **403**; propiedad: **404** (ocultamiento); inexistente: **404**. |
 | `POST /servicios` y `PATCH /servicios/{id}` (RF-04, parte 1) | Sí | `profesional` | Solo servicio del perfil propio para PATCH; en POST se obtiene el perfil propio desde el usuario autenticado | POST: categoría existente y activa; PATCH: categoría nueva existente y activa si se modifica | Auth: **401**; rol: **403**; propiedad: **404** (ocultamiento); inexistente: **404**; categoría inactiva: **409**. |
 | `GET /servicios` (RF-05, búsqueda) | Sí | Cualquier rol autenticado | N/A | Solo servicios activos; filtros opcionales por categoría y localidad | Auth: **401**. |
-| Consultar valoraciones de profesionales (RF-05) — *ruta pendiente* | Sí | Cualquier rol autenticado | N/A | N/A | Auth: **401**. |
+| `GET /perfiles/{perfil_id}/valoraciones` (RF-05) | Sí | Cualquier rol autenticado | N/A | N/A | Auth: **401**; perfil inexistente: **404** (`Perfil no encontrado`); `perfil_id` no numérico: **422**. |
 | `POST /solicitudes` (RF-06) | Sí | `cliente` | Solicitud creada para el usuario autenticado | Servicio activo | Auth: **401**; rol: **403**; inexistente o inactivo: **404**; payload inválido o campos adicionales: **422**. |
 | `PATCH /solicitudes/{solicitud_id}/presupuesto` (RF-07) | Sí | `profesional` | Solo profesional dueño del servicio (`solicitud.servicio.perfil.usuario_id == current_user.id`) | `estado == "pendiente"` (transición a `presupuestada`) | Auth: **401**; rol: **403**; propiedad: **404** (ocultamiento); estado inválido: **409**; inexistente: **404**; payload inválido: **422**. |
 | `PATCH /solicitudes/{solicitud_id}/aceptar`, `PATCH /solicitudes/{solicitud_id}/rechazar` (RF-08) | Sí | `cliente` | Solo cliente creador (`solicitud.cliente_id == current_user.id`) | `estado == "presupuestada"` (transición a `aceptada` o `rechazada`) | Auth: **401**; rol: **403**; propiedad: **404** (ocultamiento); estado inválido: **409**; inexistente: **404**. |
@@ -208,7 +208,7 @@ Autorización por rol no reemplaza autorización por propiedad: cada endpoint qu
 | Registro del limiter y del router en `app/main.py` (`app.state.limiter`, handler de 429, `include_router`) | Santiago / Michel | Se integra en 4.2/4.3. |
 | Política ante recurso existente perteneciente a otro usuario | Equipo | **Adoptada:** **404** cuando sea necesario ocultar su existencia; **403** para falta de rol/permiso cuando no corresponda ocultar existencia. |
 | Implementación final y adopción del helper `ensure_owner` (o validación por servicio) | Michel / dueños de módulo | **Pendiente de aprobación.** |
-| Rutas HTTP concretas de los módulos fuera de `/registro` y `/login` | Responsables de cada módulo (`docs/contratos-modulos.md`) | **Pendiente de definición**, excepto `POST /solicitudes` (RF-06), formalizado en el contrato de módulos. |
+| Rutas HTTP concretas de los módulos fuera de `/registro` y `/login` | Responsables de cada módulo (`docs/contratos-modulos.md`) | **Pendiente de definición**, excepto `POST /solicitudes` (RF-06) y `GET /perfiles/{perfil_id}/valoraciones` (RF-05), formalizados en el contrato de módulos. |
 
 ## 12. Responsabilidades
 

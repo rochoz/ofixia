@@ -281,14 +281,28 @@ CATEGORIA_ID=$(printf '%s' "$CATEGORIA_JSON" | json_campo id)
 | Método y ruta | Acceso | Entrada y resultado |
 | --- | --- | --- |
 | `POST /perfiles` | Profesional | `nombre` y los campos opcionales `presentacion`, `localidad`, `telefono`. 201 con el perfil propio. |
+| `PATCH /perfiles/{perfil_id}` | Profesional dueño | Uno o más de `nombre`, `presentacion`, `localidad`, `telefono`. 200 con el perfil actualizado. |
+| `GET /perfiles/{perfil_id}/valoraciones` | Autenticado | Sin cuerpo. 200 con la lista de valoraciones del perfil (`puntaje`, `comentario`, `fecha`). |
 
 El perfil se vincula al usuario autenticado. Si ya existe, la creación responde 409. Se requiere un perfil para publicar servicios. Su ID se devuelve en `id` y la API resuelve la propiedad a partir del token.
+
+`PATCH /perfiles/{perfil_id}` permite editar solo el perfil propio. Admite edición parcial: los campos omitidos conservan su valor y los campos anulables (`presentacion`, `localidad`, `telefono`) pueden limpiarse enviando `null` explícito. `nombre` se recorta en los extremos y no puede quedar vacío. Si el perfil no existe o pertenece a otro profesional, responde 404 con `Perfil no encontrado`; los datos inválidos responden 422.
 
 ```bash
 PERFIL_JSON=$(curl -fsS -X POST http://localhost:8000/perfiles \
   -H "Authorization: Bearer $PROFESIONAL_TOKEN" -H "Content-Type: application/json" \
   -d '{"nombre":"Profesional de prueba","localidad":"Posadas"}')
 PERFIL_ID=$(printf '%s' "$PERFIL_JSON" | json_campo id)
+curl -fsS -X PATCH "http://localhost:8000/perfiles/$PERFIL_ID" \
+  -H "Authorization: Bearer $PROFESIONAL_TOKEN" -H "Content-Type: application/json" \
+  -d '{"nombre":"Profesional de prueba","presentacion":"Instalaciones domiciliarias","telefono":null}'
+```
+
+La consulta de valoraciones requiere autenticación y está disponible para cualquier rol autenticado. Devuelve solo `puntaje`, `comentario` y `fecha`. Si el perfil no existe responde 404 con `Perfil no encontrado`; si el perfil existe pero no tiene valoraciones, responde 200 con una lista vacía.
+
+```bash
+curl -fsS "http://localhost:8000/perfiles/$PERFIL_ID/valoraciones" \
+  -H "Authorization: Bearer $CLIENTE_TOKEN"
 ```
 
 ### Servicios y búsqueda
@@ -370,13 +384,13 @@ curl -fsS -X PATCH "http://localhost:8000/solicitudes/$SOLICITUD_ID/finalizar" \
 
 | Método y ruta | Acceso | Entrada y resultado |
 | --- | --- | --- |
-| `POST /solicitudes/{id}/valoracion` | Cliente dueño | `puntaje` entero de 1 a 5 y `comentario` opcional. 201 con la valoración. |
+| `POST /solicitudes/{id}/valoracion` | Cliente dueño | `puntaje` entero de 1 a 5 y `comentario` obligatorio. 201 con la valoración. |
 
 Solo se admite una valoración por solicitud propia finalizada.
 
 **Acceso:** la ruta requiere un token válido y el rol `cliente`. Sin token o con un token inválido responde 401; un `profesional` o un `administrador` reciben 403.
 
-**Validación del cuerpo:** FastAPI y Pydantic validan el cuerpo antes de ejecutar el servicio. Un `puntaje` fuera de 1 a 5, que no sea entero (`true`, `"5"`) o la presencia de campos extra responden 422.
+**Validación del cuerpo:** FastAPI y Pydantic validan el cuerpo antes de ejecutar el servicio. Un `puntaje` fuera de 1 a 5, que no sea entero (`true`, `"5"`), un `comentario` ausente, vacío o compuesto solo por espacios, o la presencia de campos extra responden 422.
 
 **Validaciones de negocio:** si el cuerpo es válido, el servicio comprueba, en este orden:
 
@@ -388,8 +402,6 @@ Solo se admite una valoración por solicitud propia finalizada.
 
 Como la propiedad se comprueba antes que el estado, una solicitud ajena nunca revela en qué estado está.
 
-> **Discrepancia pendiente: obligatoriedad del comentario.** El SRS (RF-09 y §2.2, entidad Valoracion) define la valoración como «1 a 5 y comentario», sin indicar que el comentario sea opcional; en RF-07, en cambio, el SRS sí marca como opcional la fecha de reunión. La implementación actual acepta valoraciones sin comentario (`comentario` es opcional en el esquema y la columna admite `NULL`). El equipo debe resolver esta diferencia según el SRS; hasta entonces, este README describe el comportamiento implementado.
-
 ```bash
 curl -fsS -X POST "http://localhost:8000/solicitudes/$SOLICITUD_ID/valoracion" \
   -H "Authorization: Bearer $CLIENTE_TOKEN" -H "Content-Type: application/json" \
@@ -400,6 +412,19 @@ Respuesta de valoración, 201. La fecha y los identificadores dependen del regis
 
 ```json
 {"id":4,"solicitud_id":23,"puntaje":5,"comentario":"Buen trabajo","fecha":"2026-12-18T15:00:00Z"}
+```
+
+### Usuarios
+
+| Método y ruta | Acceso | Entrada y resultado |
+| --- | --- | --- |
+| `PATCH /usuarios/{usuario_id}/desactivar` | Administrador | Sin cuerpo. 200 con el usuario actualizado (`id`, `email`, `rol`, `activo`). |
+
+La operación marca `activo = false` sin eliminar el registro. Es idempotente: desactivar un usuario ya inactivo responde 200 con el mismo estado. Si el usuario no existe responde 404 con `Usuario no encontrado`. Una cuenta desactivada no puede seguir autenticándose: las rutas protegidas rechazan su token con 401 y el login responde 403 con `Usuario inactivo`.
+
+```bash
+curl -fsS -X PATCH "http://localhost:8000/usuarios/42/desactivar" \
+  -H "Authorization: Bearer $ADMIN_TOKEN"
 ```
 
 ### Errores habituales
@@ -416,8 +441,6 @@ Respuesta de valoración, 201. La fecha y los identificadores dependen del regis
 Los errores de negocio usan un objeto `{"detail":"..."}`. Las credenciales de login inválidas responden 401 con `Credenciales inválidas` y el login de un usuario inactivo responde 403 con `Usuario inactivo`.
 
 Los contratos están en [contratos de módulos](docs/contratos-modulos.md), [contrato de seguridad](docs/contratos-seguridad.md) y [matriz de permisos](docs/matriz-permisos.md).
-
-La edición de perfiles, la consulta de valoraciones del profesional y la desactivación administrativa de usuarios quedan pendientes. No hay rutas disponibles para esas operaciones en esta versión.
 
 ## Pruebas y estilo
 

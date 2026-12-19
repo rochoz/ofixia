@@ -16,16 +16,16 @@ class ValoracionCreate(BaseModel):
 
     # StrictInt: rechaza booleanos (true no se convierte en 1) y textos como "5".
     puntaje: StrictInt = Field(ge=1, le=5)
-    comentario: str | None = None
+    comentario: str = Field(min_length=1)
 
     @field_validator("comentario")
     @classmethod
-    def comentario_vacio_es_none(cls, value: str | None) -> str | None:
-        """Guarda un comentario vacío o de solo espacios como sin comentario."""
-        if value is None:
-            return None
+    def comentario_obligatorio_y_no_vacio(cls, value: str) -> str:
+        """Rechaza comentarios vacíos o de solo espacios (RF-09)."""
         limpio = value.strip()
-        return limpio or None
+        if not limpio:
+            raise ValueError("El comentario no puede estar vacío")
+        return limpio
 
 
 class ValoracionResponse(BaseModel):

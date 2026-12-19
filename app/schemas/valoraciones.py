@@ -1,4 +1,4 @@
-"""Esquemas Pydantic del módulo Valoraciones (RF-09)."""
+"""Esquemas Pydantic del módulo Valoraciones (RF-09 y consulta RF-05)."""
 
 from datetime import datetime
 
@@ -35,6 +35,20 @@ class ValoracionResponse(BaseModel):
 
     id: int
     solicitud_id: int
+    puntaje: int
+    comentario: str | None
+    fecha: datetime
+
+
+class ValoracionConsultaResponse(BaseModel):
+    """Ítem de GET /perfiles/{perfil_id}/valoraciones (RF-05).
+
+    Solo expone puntaje, comentario y fecha (Roadmap 6.3): sin identificadores
+    de valoración ni de solicitud, para no revelar datos internos.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
     puntaje: int
     comentario: str | None
     fecha: datetime

@@ -41,7 +41,7 @@ Coordinar cambios en `app/main.py`, `app/models/`, `app/db/`, `app/core/config.p
   - [4.3 Integración H3](etapa-4/4.3-integracion-auth-h3.md) — PARCIAL
   - [4.4 Desactivación de servicios](etapa-4/4.4-servicios-desactivacion.md) — COMPLETADA
   - [4.5 Edición de perfil](etapa-4/4.5-edicion-perfil.md) — PENDIENTE
-  - [4.6 Consulta de valoraciones](etapa-4/4.6-consulta-valoraciones.md) — PENDIENTE
+  - [4.6 Consulta de valoraciones](etapa-4/4.6-consulta-valoraciones.md) — COMPLETADA
   - [4.7 Validación de solicitudes](etapa-4/4.7-validacion-solicitudes.md) — PARCIAL
   - [4.8 Respuesta de presupuesto](etapa-4/4.8-respuesta-presupuesto.md) — COMPLETADA
   - [4.9 Búsqueda de servicios](etapa-4/4.9-busqueda-servicios.md) — COMPLETADA

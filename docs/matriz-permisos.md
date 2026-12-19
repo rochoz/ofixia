@@ -25,6 +25,7 @@ además los casos de exito y validaciones propios de su módulo.
 | `POST /categorias` | 403 | 403 | 201 | 401 | 409 nombre duplicado; 422 payload inválido |
 | `PATCH /categorias/{id}` | 403 | 403 | 200 | 401 | 404 inexistente; 409 nombre duplicado; 422 payload inválido |
 | `POST /perfiles` | 403 | 201 | 403 | 401 | 409 perfil duplicado; 422 payload inválido |
+| `GET /perfiles/{id}/valoraciones` | 200 | 200 | 200 | 401 | 404 perfil inexistente; 422 `perfil_id` no numérico |
 | `POST /servicios` | 403 | 201 | 403 | 401 | 404 perfil o categoría inexistente; 409 categoría inactiva |
 | `PATCH /servicios/{id}` | 403 | 200 | 403 | 401 | 404 inexistente o ajeno (ocultamiento); 409 categoría inactiva |
 | `PATCH /servicios/{id}/desactivar` | 403 | 200 (propio) | 200 (cualquiera) | 401 | 404 inexistente o ajeno al profesional (ocultamiento) |
@@ -44,21 +45,22 @@ responden con el header `WWW-Authenticate: Bearer`.
 
 ## Pruebas
 
-`tests/test_matriz_permisos.py` recorre los diecisiete endpoints protegidos
+`tests/test_matriz_permisos.py` recorre los dieciocho endpoints protegidos
 con los tres roles:
 
 | Prueba | Que verifica | Casos |
 | --- | --- | --- |
-| `test_sin_token_responde_401` | 401 y header `WWW-Authenticate` sin token | 17 |
+| `test_sin_token_responde_401` | 401 y header `WWW-Authenticate` sin token | 18 |
 | `test_rol_no_permitido_responde_403` | 403 con cada rol sin permiso | 27 |
-| `test_rol_permitido_accede` | Respuesta de exito y campos relevantes | 24 |
-| `test_recurso_inexistente_o_ajeno_responde_404` | 404 por recurso inexistente, inactivo o ajeno | 18 |
+| `test_rol_permitido_accede` | Respuesta de exito y campos relevantes | 27 |
+| `test_recurso_inexistente_o_ajeno_responde_404` | 404 por recurso inexistente, inactivo o ajeno | 19 |
 
-Total: 86 casos.
+Total: 91 casos.
 
 En los casos de exito se comprueban campos de la respuesta o del recurso
 creado (por ejemplo `nombre`, `activa`, `estado`, `cliente_id`,
-`servicio_id`). `GET /categorias` se prueba con los tres roles; `GET
+`servicio_id`). `GET /categorias` y `GET /perfiles/{id}/valoraciones` se
+prueban con los tres roles; `GET
 /solicitudes` y `GET /solicitudes/{id}` con `cliente` y `profesional`; y
 `PATCH /solicitudes/{id}/presupuesto` con el profesional dueño; `GET
 /servicios` con los tres roles autenticados; desactivación con el profesional
@@ -74,7 +76,8 @@ categoría inexistente en `POST /servicios`; servicio inexistente y servicio
 ajeno en `PATCH /servicios/{id}`; servicio inexistente e inactivo en
 `POST /solicitudes`; solicitud inexistente y solicitudes ajenas en `GET
 /solicitudes/{id}`; solicitud inexistente o ajena en `PATCH
-/solicitudes/{id}/presupuesto`; solicitud inexistente o ajena en `PATCH
+/solicitudes/{id}/presupuesto`; perfil inexistente en `GET
+/perfiles/{id}/valoraciones`; solicitud inexistente o ajena en `PATCH
 /solicitudes/{id}/aceptar`, `PATCH /solicitudes/{id}/rechazar` y `PATCH
 /solicitudes/{id}/finalizar`; y usuario inexistente en `PATCH
 /usuarios/{id}/desactivar`.

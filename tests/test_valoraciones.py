@@ -102,7 +102,7 @@ def test_cliente_valora_su_solicitud_finalizada(
     assert body["fecha"] is not None
 
 
-def test_comentario_es_opcional(
+def test_comentario_ausente_devuelve_422(
     client_with_db: TestClient,
     client_as: Callable[..., TestClient],
     db_session: Session,
@@ -112,8 +112,40 @@ def test_comentario_es_opcional(
 
     response = client_with_db.post(url(solicitud.id), json={"puntaje": 3})
 
-    assert response.status_code == 201
-    assert response.json()["comentario"] is None
+    assert response.status_code == 422
+    assert db_session.get(Solicitud, solicitud.id).valoracion is None
+
+
+def test_comentario_vacio_devuelve_422(
+    client_with_db: TestClient,
+    client_as: Callable[..., TestClient],
+    db_session: Session,
+) -> None:
+    cliente = como_cliente(db_session, client_as)
+    solicitud = crear_solicitud(db_session, cliente)
+
+    response = client_with_db.post(
+        url(solicitud.id), json={"puntaje": 3, "comentario": ""}
+    )
+
+    assert response.status_code == 422
+    assert db_session.get(Solicitud, solicitud.id).valoracion is None
+
+
+def test_comentario_solo_espacios_devuelve_422(
+    client_with_db: TestClient,
+    client_as: Callable[..., TestClient],
+    db_session: Session,
+) -> None:
+    cliente = como_cliente(db_session, client_as)
+    solicitud = crear_solicitud(db_session, cliente)
+
+    response = client_with_db.post(
+        url(solicitud.id), json={"puntaje": 3, "comentario": "   "}
+    )
+
+    assert response.status_code == 422
+    assert db_session.get(Solicitud, solicitud.id).valoracion is None
 
 
 # Validación 1: la solicitud existe y es propia.
@@ -126,7 +158,9 @@ def test_solicitud_inexistente_devuelve_404(
 ) -> None:
     como_cliente(db_session, client_as)
 
-    response = client_with_db.post(url(999999), json={"puntaje": 4})
+    response = client_with_db.post(
+        url(999999), json={"puntaje": 4, "comentario": "Buen trabajo"}
+    )
 
     assert response.status_code == 404
 
@@ -140,7 +174,9 @@ def test_solicitud_ajena_devuelve_404(
     solicitud_ajena = crear_solicitud(db_session, otro_cliente)
     como_cliente(db_session, client_as)
 
-    response = client_with_db.post(url(solicitud_ajena.id), json={"puntaje": 4})
+    response = client_with_db.post(
+        url(solicitud_ajena.id), json={"puntaje": 4, "comentario": "Buen trabajo"}
+    )
 
     assert response.status_code == 404
     assert db_session.get(Solicitud, solicitud_ajena.id).valoracion is None
@@ -161,7 +197,9 @@ def test_solicitud_no_finalizada_devuelve_409(
     cliente = como_cliente(db_session, client_as)
     solicitud = crear_solicitud(db_session, cliente, estado=estado)
 
-    response = client_with_db.post(url(solicitud.id), json={"puntaje": 4})
+    response = client_with_db.post(
+        url(solicitud.id), json={"puntaje": 4, "comentario": "Buen trabajo"}
+    )
 
     assert response.status_code == 409
 
@@ -177,8 +215,12 @@ def test_segunda_valoracion_devuelve_409(
     cliente = como_cliente(db_session, client_as)
     solicitud = crear_solicitud(db_session, cliente)
 
-    primera = client_with_db.post(url(solicitud.id), json={"puntaje": 5})
-    segunda = client_with_db.post(url(solicitud.id), json={"puntaje": 1})
+    primera = client_with_db.post(
+        url(solicitud.id), json={"puntaje": 5, "comentario": "Excelente"}
+    )
+    segunda = client_with_db.post(
+        url(solicitud.id), json={"puntaje": 1, "comentario": "Malo"}
+    )
 
     assert primera.status_code == 201
     assert segunda.status_code == 409
@@ -199,7 +241,9 @@ def test_puntaje_fuera_de_rango_devuelve_422(
     cliente = como_cliente(db_session, client_as)
     solicitud = crear_solicitud(db_session, cliente)
 
-    response = client_with_db.post(url(solicitud.id), json={"puntaje": puntaje})
+    response = client_with_db.post(
+        url(solicitud.id), json={"puntaje": puntaje, "comentario": "Comentario"}
+    )
 
     assert response.status_code == 422
 
@@ -214,7 +258,9 @@ def test_puntaje_que_no_es_entero_devuelve_422(
     cliente = como_cliente(db_session, client_as)
     solicitud = crear_solicitud(db_session, cliente)
 
-    response = client_with_db.post(url(solicitud.id), json={"puntaje": puntaje})
+    response = client_with_db.post(
+        url(solicitud.id), json={"puntaje": puntaje, "comentario": "Comentario"}
+    )
 
     assert response.status_code == 422
     assert db_session.get(Solicitud, solicitud.id).valoracion is None
@@ -244,13 +290,15 @@ def test_profesional_no_puede_valorar_403(
     solicitud = crear_solicitud(db_session, cliente)
     client_as("profesional")
 
-    response = client_with_db.post(url(solicitud.id), json={"puntaje": 5})
+    response = client_with_db.post(
+        url(solicitud.id), json={"puntaje": 5, "comentario": "Buen trabajo"}
+    )
 
     assert response.status_code == 403
 
 
 def test_sin_token_devuelve_401(client: TestClient) -> None:
-    response = client.post(url(1), json={"puntaje": 5})
+    response = client.post(url(1), json={"puntaje": 5, "comentario": "Buen trabajo"})
     assert response.status_code == 401
 
 

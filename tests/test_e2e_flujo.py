@@ -326,7 +326,7 @@ def test_e2e_flujo_completo_con_tokens_reales(
     # --- Valoración del cliente dueño, una sola vez (RF-09) ---
     puntaje_invalido = client_with_db.post(
         f"/solicitudes/{solicitud_id}/valoracion",
-        json={"puntaje": 6},
+        json={"puntaje": 6, "comentario": "Comentario valido"},
         headers=con_token(token_cliente),
     )
     assert puntaje_invalido.status_code == 422
@@ -346,7 +346,7 @@ def test_e2e_flujo_completo_con_tokens_reales(
 
     valoracion_repetida = client_with_db.post(
         f"/solicitudes/{solicitud_id}/valoracion",
-        json={"puntaje": 1},
+        json={"puntaje": 1, "comentario": "Intento duplicado"},
         headers=con_token(token_cliente),
     )
     assert valoracion_repetida.status_code == 409

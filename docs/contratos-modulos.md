@@ -4,7 +4,7 @@ Acuerdos conocidos según Roadmap MVP v3.0, SRS, `AGENTS.md` y las guías de tar
 
 ## Estado real y estructura
 
-El repositorio contiene `app/main.py`, `app/core/`, `app/db/` y los paquetes `app/models/`, `app/schemas/`, `app/routers/` y `app/services/`. Respetar la estructura real y no duplicar responsabilidades.
+El repositorio contiene `app/main.py`, `app/core/`, `app/db/` y los paquetes `app/models/`, `app/schemas/`, `app/routers/` y `app/services/`. Existen implementaciones integradas para autenticación, categorías, usuarios, perfiles, servicios, solicitudes y valoraciones; este documento solo describe los contratos de los módulos incluidos en la tarea y los ya documentados en este archivo. Respetar la estructura real y no duplicar responsabilidades.
 
 ## Responsables y coordinación
 
@@ -24,10 +24,85 @@ La responsabilidad funcional identifica quién desarrolla el módulo. La coordin
 | `app/models/` | Representa entidades y relaciones SQLAlchemy persistentes. | Santiago coordina infraestructura y migraciones; los responsables funcionales revisan los cambios de sus entidades. Cambios posteriores al congelamiento se avisan y coordinan con la migración. |
 | `app/schemas/` | Valida datos de entrada y salida con Pydantic; no contiene lógica de negocio ni expone hashes. | Convenciones de nombres, schemas compartidos y contratos aún no aprobados: **PENDIENTE DE DEFINICIÓN**. Los cambios compartidos se coordinan con el responsable correspondiente. |
 | `app/routers/` | Gestiona HTTP, dependencias y respuestas; no concentra reglas de negocio. | Cada responsable desarrolla y entrega el router de su módulo; no editar routers ajenos sin coordinación. Método, ruta, rol, entrada, salida, errores y validación de propiedad se acuerdan antes de fijar cada contrato. |
-| `app/services/` (estructura prevista) | Concentra operaciones y reglas de negocio; no define endpoints ni depende de routers. | La validación de transiciones de Solicitud se centraliza en lógica de negocio. Firmas de servicios y patrón de acceso a sesiones/repositorios: **PENDIENTE DE DEFINICIÓN**. |
+| `app/services/` | Concentra operaciones y reglas de negocio; no define endpoints ni depende de routers. | Ya existen servicios implementados para los módulos integrados (auth, categorías, usuarios, perfiles, servicios, solicitudes y valoraciones). La validación de transiciones de Solicitud se centraliza en lógica de negocio. Siguen **PENDIENTES DE DEFINICIÓN** las firmas/patrones no formalizados para módulos futuros y cualquier convención transversal no acordada. |
 | `app/core/` | Configuración, seguridad y dependencias transversales. | Michel coordina autenticación y seguridad. El contrato de seguridad de detalle es `docs/contratos-seguridad.md`; las firmas/ubicaciones solo se consideran acordadas cuando estén confirmadas allí o en el contrato del responsable. |
 | `app/db/`, `alembic/` | Base de datos, sesiones y migraciones. | Santiago coordina. Una persona genera migraciones sobre la rama integrada; revisar heads y no editar una migración compartida sin coordinación. |
 | `tests/` | Pruebas de módulo e integración. | Santiago coordina `tests/conftest.py` y fixtures compartidos; avisar antes de cambios. |
+
+## Contrato implementado: autenticación (RF-01, tareas 3.13 y 4.1)
+
+Este contrato describe la interfaz funcional de registro y login. El detalle transversal de JWT, dependencias de autorización, formato de errores de seguridad y cabecera `WWW-Authenticate` queda en `docs/contratos-seguridad.md`; aquí se fija el comportamiento observable del módulo.
+
+### `POST /registro`
+
+- Endpoint público; no requiere autenticación.
+- Acepta `email`, `password` y `rol` (`extra="forbid"`). Cualquier campo adicional responde `422`.
+- `rol` admite solo `cliente` o `profesional` (`Literal["cliente","profesional"]`). El rol `administrador` no puede registrarse por esta vía y responde `422`.
+- `email` debe tener formato válido. Se normaliza con `strip()` y minúsculas antes de persistir y antes de consultar; la unicidad efectiva queda sujeta a ese valor normalizado.
+- `password` debe tener al menos 8 caracteres (`min_length=8`) y no superar los 72 bytes UTF-8. El límite de bytes se aplica de forma adicional por compatibilidad con bcrypt. No puede estar vacía ni contener solo espacios.
+- La contraseña se almacena solo como `password_hash` (bcrypt); nunca se devuelve en la respuesta ni se registra.
+- El usuario se crea con `activo = true`.
+- Si el email ya existe, responde `409` con detalle `El email ya está registrado`.
+- Responde `201` con `UsuarioResponse` (`id`, `email`, `rol`, `activo`), sin `password_hash`.
+- El registro no emite token.
+- Tiene rate limiting (`settings.rate_limit_registro`, por defecto `3/hour` según configuración). Al excederlo responde `429` con detalle `Demasiados intentos. Probá de nuevo más tarde`.
+
+### `POST /login`
+
+- Endpoint público; no requiere autenticación.
+- Acepta `email` y `password`.
+- `email` se normaliza igual que en registro (`strip()` + minúsculas) para la búsqueda.
+- `password` debe tener al menos 1 carácter (`min_length=1`) y no superar los 72 bytes UTF-8. El límite de bytes se valida de forma adicional por compatibilidad con bcrypt.
+- Si el email no existe o la contraseña no coincide, responde `401` con detalle `Credenciales inválidas` (mismo mensaje para no revelar existencia de cuentas).
+- Si las credenciales son correctas pero el usuario está inactivo (`activo = false`), responde `403` con detalle `Usuario inactivo`.
+- Si las credenciales son válidas y el usuario está activo, responde `200` con `TokenResponse`: `access_token` (JWT) y `token_type` `"bearer"`.
+- El token incluye identidad/rol según el contrato de seguridad (`sub` con id de usuario y `rol`) y se usa luego como `Authorization: Bearer <token>`.
+- Tiene rate limiting (`settings.rate_limit_login`, por defecto `5/minute` según configuración). Al excederlo responde `429` con detalle `Demasiados intentos. Probá de nuevo más tarde`.
+
+## Contrato implementado: categorías (RF-02, tarea 3.5)
+
+### `GET /categorias`
+
+- Requiere autenticación; disponible para cualquier rol autenticado (`cliente`, `profesional`, `administrador`).
+- No recibe body ni parámetros de consulta.
+- Devuelve `200` con una lista de `CategoriaResponse` (`id`, `nombre`, `activa`).
+- Incluye categorías activas e inactivas. El orden es por `id` ascendente.
+- No aplica paginación.
+
+### `POST /categorias`
+
+- Requiere autenticación y rol `administrador`.
+- Acepta solo `nombre` (`extra="forbid"`).
+- `nombre` es obligatorio, se recorta con `strip()` y no puede quedar vacío ni contener solo espacios (`422`).
+- La categoría se crea con `activa = true` fijada por el servidor; `activa` no se acepta en el body.
+- Si el nombre normalizado ya existe, responde `409` con detalle `Ya existe una categoría con ese nombre`.
+- Responde `201` con `CategoriaResponse` (`id`, `nombre`, `activa`).
+
+### `PATCH /categorias/{categoria_id}`
+
+- Requiere autenticación y rol `administrador`.
+- Acepta `nombre` y/o `activa` (`extra="forbid"`). El body debe incluir al menos un campo.
+- `nombre`, si se envía, no puede ser `null`, vacío ni solo espacios; se recorta con `strip()`.
+- `activa` solo admite `false` (o puede omitirse). No se permite reactivar una categoría: `activa=true` o `activa=null` explícito responden `422`.
+- La desactivación es idempotente: desactivar una categoría ya inactiva responde `200` con el estado actual.
+- Si la categoría no existe, responde `404` con detalle `Categoría no encontrada`.
+- Si el nuevo nombre colisiona con otra categoría, responde `409` con detalle `Ya existe una categoría con ese nombre`.
+- Responde `200` con `CategoriaResponse`.
+
+Errores de autenticación/autorización para estos endpoints: `401` y `403` según contrato de seguridad. Errores de validación de payload: `422`.
+
+## Contrato implementado: desactivación administrativa de usuarios (tarea 4.13)
+
+### `PATCH /usuarios/{usuario_id}/desactivar`
+
+- Requiere autenticación y rol `administrador`.
+- No recibe body.
+- Marca `activo = false` en el usuario indicado; no elimina la fila.
+- La operación es idempotente: si el usuario ya estaba inactivo responde `200` con la representación pública actual.
+- Si el usuario no existe, responde `404` con detalle `Usuario no encontrado`.
+- Responde `200` con `UsuarioResponse` (`id`, `email`, `rol`, `activo`), sin `password_hash`.
+- Errores de autenticación/autorización: `401` (token ausente/inválido/vencido o usuario autenticado inactivo) y `403` (rol no administrador), según `docs/contratos-seguridad.md`.
+- Consecuencia sobre acceso: un usuario desactivado no puede iniciar sesión (`POST /login` responde `403 Usuario inactivo` cuando las credenciales son correctas). Además, un JWT emitido antes de la desactivación deja de autorizar rutas protegidas porque `get_current_user` rechaza usuarios inexistentes o inactivos con `401 Token inválido o vencido`.
 
 ## Contrato implementado: servicios (RF-04, tareas 3.10 y 4.4)
 
@@ -141,10 +216,19 @@ profesional ajeno (no existe `GET /perfiles/{id}` ni ese campo en
 `ServicioResponse`), por lo que el cliente no puede descubrir ese
 identificador. Resolverlo afecta contratos de otros módulos y queda fuera de
 esta tarea.
-## Contrato implementado: edición de perfil profesional (RF-03, tarea 4.5)
+## Contrato implementado: perfil profesional (RF-03, tareas 3.12 y 4.5)
 
-La creación de perfiles (`POST /perfiles`, tarea 3.12) ya existe. Este
-contrato cubre la edición del perfil propio.
+Este contrato cubre la creación y edición del perfil profesional propio.
+
+### `POST /perfiles`
+
+- Requiere autenticación y rol `profesional`.
+- Acepta `nombre`, `presentacion`, `localidad` y `telefono` (`extra="forbid"`). No acepta `usuario_id`, `id` ni ningún otro campo adicional.
+- `nombre` es obligatorio. `presentacion`, `localidad` y `telefono` son opcionales y pueden omitirse o enviarse como `null`; en ambos casos se persisten como `null`.
+- La vinculación se determina desde el usuario autenticado (`usuario_id` del token); el body no define el dueño del perfil.
+- Solo se permite un perfil por usuario profesional. Si ya existe, responde `409` con detalle `Ya existe un perfil profesional para este usuario`.
+- Responde `201` con `PerfilProfesionalResponse` (`id`, `nombre`, `presentacion`, `localidad`, `telefono`).
+- Errores de autenticación/autorización: `401`/`403` según contrato de seguridad. Payload inválido: `422`.
 
 ### `PATCH /perfiles/{perfil_id}`
 
@@ -157,8 +241,11 @@ contrato cubre la edición del perfil propio.
 - `nombre` presente no puede ser `null` ni una cadena vacía o solo espacios
   (`422`); se recorta en los extremos. `presentacion`, `localidad` y
   `telefono` admiten `null` (limpian la columna) pero no cadenas vacías o
-  solo espacios (`422`).
-- Los campos omitidos conservan su valor.
+  solo espacios (`422`); los strings admitidos se recortan en los extremos.
+- Los campos omitidos conservan su valor: el router solo envía al servicio los
+  campos efectivamente presentes en el body. Un `null` explícito en campos
+  anulables limpia la columna; `null` explícito en `nombre` queda rechazado por
+  el schema.
 - La propiedad se determina desde el usuario autenticado: `perfil_id` se
   valida contra `usuario_id` del perfil. Un perfil inexistente o ajeno
   responde exactamente con el mismo `404` y detalle (`Perfil no encontrado`),
@@ -193,14 +280,18 @@ No modificar otros aspectos del modelo ni inferir atributos, claves o restriccio
 - Los servicios concentran operaciones y reglas de negocio; no definen endpoints ni dependen de routers.
 - Un módulo no debe importar directamente el router de otro módulo. Evitar dependencias circulares.
 - `app/services/` contiene operaciones y reglas de negocio de los módulos implementados.
+- Los contratos funcionales ya documentados en este archivo (autenticación, categorías, usuarios, perfiles, servicios, solicitudes y valoraciones) son la referencia de interfaz de esos módulos; `docs/contratos-seguridad.md` conserva el detalle transversal de JWT, dependencias y errores de seguridad.
 
-Para los módulos aún no implementados continúan **PENDIENTES DE DEFINICIÓN** los
+Para los módulos/operaciones aún no formalizados en este documento continúan **PENDIENTES DE DEFINICIÓN** los
 prefijos y nombres de rutas, métodos HTTP, firmas de servicios, schemas y
-convenciones de nombres aún no aprobados, formatos de errores y respuestas no
-acordados, y el patrón de acceso a sesiones o repositorios desde servicios. La
-excepción confirmada para RF-06 se documenta a continuación. Respetar la
-estructura real; no crear repositorios, abstracciones ni patrones
-arquitectónicos nuevos.
+convenciones de nombres no aprobados, formatos de errores y respuestas no
+acordados, y el patrón de acceso a sesiones o repositorios desde servicios. Las
+operaciones enumeradas (autenticación, categorías, usuarios, perfiles,
+RF-04/RF-05/RF-06/RF-07/RF-08 y consulta de valoraciones) ya están documentadas
+en este archivo. Esta documentación no implica por sí sola aprobación formal del
+equipo, salvo donde el propio documento identifique expresamente una decisión
+aprobada. Respetar la estructura real; no crear repositorios, abstracciones ni
+patrones arquitectónicos nuevos.
 
 ### Contrato confirmado: RF-06
 
@@ -269,7 +360,16 @@ Según el SRS y el detalle de `docs/contratos-seguridad.md`:
 - Solo el profesional correspondiente al servicio puede finalizar una solicitud aceptada.
 - Solo el cliente creador puede valorar una solicitud propia finalizada, y puede hacerlo una única vez.
 
-La capa y el mecanismo concreto para validar la propiedad se acuerdan para cada operación; mientras no estén definidos, quedan **PENDIENTES DE DEFINICIÓN**. No confiar en identificadores enviados por el cliente sin comprobar pertenencia. Este documento remite a `docs/contratos-seguridad.md` para el detalle de autenticación, roles y permisos, sin duplicar su especificación.
+La capa y el mecanismo concreto quedan documentados en el contrato de cada operación descrita en este documento:
+
+- La identidad se obtiene del usuario autenticado.
+- La comprobación de propiedad se delega en los servicios de los módulos.
+- Para autenticación y desactivación administrativa se usan dependencias de rol/estado.
+- Los recursos inexistentes o ajenos se ocultan con `404` cuando el contrato de la operación lo indica.
+- No confiar en identificadores enviados por el cliente sin comprobar pertenencia.
+- Para operaciones aún no formalizadas en este documento, el mecanismo de propiedad sigue **PENDIENTE DE DEFINICIÓN**.
+
+Este documento remite a `docs/contratos-seguridad.md` para el detalle de autenticación, roles y permisos, sin duplicar su especificación.
 
 ## Colaboración y cambios compartidos
 

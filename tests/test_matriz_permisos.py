@@ -533,12 +533,12 @@ def _caso_exito(endpoint_id: str, rol: str, db: Session) -> Caso:
             usuario,
             "post",
             f"/solicitudes/{solicitud.id}/valoracion",
-            {"puntaje": 5},
+            {"puntaje": 5, "comentario": "Buen trabajo"},
             201,
             expected={
                 "solicitud_id": solicitud.id,
                 "puntaje": 5,
-                "comentario": None,
+                "comentario": "Buen trabajo",
             },
         )
     if endpoint_id == "patch-usuarios-desactivar":

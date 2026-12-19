@@ -6,9 +6,9 @@
 
 Comprobar que la aplicación integrada funciona de extremo a extremo, auditar calidad/configuración, completar documentación y probar el proyecto en otra computadora. La dependencia común es **4.14**: cierre e integración de RF-01 a RF-10 en `main` con sus pruebas.
 
-> **Aclaración de baseline:** el párrafo siguiente conserva, sin reescribirlo, el estado observado en el commit histórico `e303ce567bfdb0d18ca90c49bc41323ce448d98b` como registro de la condición de entrada de estas guías. El commit de referencia vigente es `d4e12ecfbf7945dbcbf057c8a4a65fc89e7393d5` (merge de la PR #23, RF-08). Las funcionalidades, el estado de las pruebas y los bloqueos actualizados se documentan en [estado-actual.md](estado-actual.md). La sección «Bloqueos conocidos» de más abajo describe el commit histórico, no el estado actual.
+> La condición de entrada descrita a continuación corresponde al antecedente histórico indicado. Consultar [estado-actual.md](estado-actual.md) para las operaciones y evidencias posteriores.
 
-Estado inicial observado en `origin/main` `e303ce567bfdb0d18ca90c49bc41323ce448d98b` (17/12/2026): RF-03 creación de perfil implementada, edición pendiente; RF-04 alta/edición de servicios implementadas, desactivación pendiente; RF-05 búsqueda y consulta de valoraciones pendientes; RF-06 creación de solicitudes implementada; RF-07 respuesta con presupuesto implementada; RF-08 operaciones HTTP de aceptar/rechazar/finalizar pendientes; RF-09 endpoint de valoración pendiente; RF-10 solicitudes propias implementado. Estos son estados observados en ese commit, no garantías sobre commits posteriores. La auditoría no verificó el hito 4.14; no declarar cumplida la condición de entrada mientras falten dependencias.
+Antecedente histórico del 17/12/2026 en `e303ce567bfdb0d18ca90c49bc41323ce448d98b`: se registraron pendientes de edición de perfil, desactivación de servicios, búsqueda, transiciones y valoración. La revisión corresponde a ese SHA.
 
 ## Relación con requisitos
 
@@ -45,9 +45,9 @@ El orden es una propuesta de coordinación compatible con las dependencias expl�
 
 ## Bloqueos conocidos
 
-- La condición 4.14 no está acreditada en el commit de referencia: RF-05, RF-08 y RF-09 están incompletos; RF-03 edición y RF-04 desactivación también faltan.
-- Contratos HTTP de búsqueda/consulta de valoraciones, aceptar/rechazar/finalizar, valoración y desactivaciones no están todos aprobados en los contratos publicados.
-- La prueba E2E (5.2) y el guion ejecutable (5.10) deben detenerse en pasos que dependan de esas operaciones.
+- El cierre 4.14 requiere verificación integral y constancia de integración. Las rutas funcionales están disponibles según el código y los contratos actuales.
+- Consultar los contratos vigentes para búsqueda, consulta de valoraciones, transiciones y desactivaciones.
+- La E2E existe en tests/test_e2e_flujo.py y el guion en [docs/guion-demo.md](../../guion-demo.md). Verificar cobertura y resultados por separado.
 - El Roadmap §4.5 enumera reglas de negocio para 5.3; usar esa lista exacta, sin inferir casos adicionales. La política 401/403/404 se toma del contrato de seguridad publicado y de cada contrato funcional aplicable.
 - El criterio de búsqueda de URLs, secretos y credenciales de 5.6 requiere delimitación antes de clasificar hallazgos.
 - `docker compose down -v` destruye volúmenes. Solo puede ejecutarse en entorno descartable.

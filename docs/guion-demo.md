@@ -2,7 +2,7 @@
 
 - **Responsable:** Magali Giubi. **Apoyo:** Ezequiel Prestes.
 - **Commit de la ejecución manual:** `283d641` (18/12/2026). Es el único commit sobre el que hay evidencia de ejecución de este guion.
-- **Estado actual de `main`:** `b4f4c32`. Respecto de `283d641` agrega la corrección de errores de validación en autenticación (PR #33) y la desactivación administrativa de usuarios (PR #31). No hay evidencia de una nueva ejecución del guion sobre `b4f4c32`.
+- **Referencia histórica de `main`:** `b4f4c32`. Respecto de `283d641` agrega la corrección de errores de validación en autenticación (PR #33) y la desactivación administrativa de usuarios (PR #31). No hay evidencia de una nueva ejecución del guion sobre `b4f4c32`.
 - **Dónde se ejecuta:** Swagger UI en `http://localhost:8000/docs`.
 - **Estado:** ejecutado a mano en `/docs` por Magali Giubi el 18/12/2026: recorrido principal completo (15 de 15), comprobaciones A y B y rama de rechazo (R1 a R5), todos con la respuesta esperada. **Falta que otra persona lo siga sin ayuda** (criterio de la tarea 5.10).
 
@@ -77,17 +77,17 @@ Los `id` de los ejemplos (servicio 1, solicitud 1) corresponden a una base reci�
 
 La fecha de reunión se guarda en UTC: `10:00` de Argentina (`-03:00`) se devuelve como `13:00Z`.
 
-En el paso 12 se envía comentario. En esta versión el comentario es opcional, pero su obligatoriedad según el SRS está pendiente de resolución (ver la sección «Valoraciones» del README); por eso el guion siempre lo incluye en el recorrido principal.
+En el paso 12 se envía un comentario obligatorio y no vacío, según `ValoracionCreate`. Los datos inválidos responden 422. El cuerpo mostrado en esta versión fue adaptado al contrato vigente y no debe atribuirse literalmente a la ejecución manual documentada en `283d641`.
 
 ## 3. Comprobaciones de reglas y permisos (opcionales)
 
-Muestran que la API rechaza lo que no corresponde. Conviene intercalarlas donde indica la columna «Cuándo».
+Muestran que la API rechaza lo que no corresponde. Conviene intercalarlas donde indica la columna «Cuándo». Los cuerpos HTTP de A y C fueron adaptados al contrato vigente y por eso incluyen un comentario válido. En la ejecución histórica de `283d641`, el comentario todavía era opcional y el caso A se envió únicamente con `{"puntaje": 5}`. La marca ✅ de A conserva el resultado de esa comprobación histórica, no acredita la ejecución del cuerpo actualizado. Si falta el comentario según el contrato vigente, la API responde 422. Una segunda valoración válida sobre una solicitud ya valorada responde 409. Los resultados registrados corresponden a la ejecución histórica de `283d641`.
 
 | # | Cuándo | Usuario (token) | Acción | Respuesta esperada | Resultado |
 | --- | --- | --- | --- | --- | --- |
-| A | Después del paso 8 | CLI | `POST /solicitudes/1/valoracion` con `{"puntaje": 5}` | **409** «Solo se puede valorar una solicitud finalizada» | ✅ |
+| A | Después del paso 8 | CLI | `POST /solicitudes/1/valoracion` con `{"puntaje": 5, "comentario": "Buen trabajo"}` | **409** «Solo se puede valorar una solicitud finalizada» | ✅ |
 | B | Después del paso 9 | CLI | `PATCH /solicitudes/1/presupuesto` con `{"monto_presupuesto": 1}` | **403** «No tenés permisos para esta acción» (solo el profesional responde) | ✅ |
-| C | Después del paso 12 | CLI | `POST /solicitudes/1/valoracion` con `{"puntaje": 4}` | **409** «La solicitud ya fue valorada» | ☐ |
+| C | Después del paso 12 | CLI | `POST /solicitudes/1/valoracion` con `{"puntaje": 4, "comentario": "Segunda valoración"}` | **409** «La solicitud ya fue valorada» | ☐ |
 | D | En cualquier momento | sin token (Logout) | `GET /solicitudes` | **401** «Token inválido o vencido» | ☐ |
 
 ### Rama de rechazo (opcional)
@@ -106,8 +106,8 @@ Hacerla antes del paso 15, porque usa un servicio activo.
 
 La ejecución manual se realizó sobre `283d641`. Desde entonces, `main` avanzó hasta `b4f4c32` e incorporó la desactivación administrativa de usuarios (PR #31). Los siguientes pasos no se ejecutaron en esa prueba:
 
-- Editar el perfil profesional (RF-03, edición).
-- Consultar las valoraciones de un profesional (parte de RF-05).
+- Editar el perfil profesional es una operación disponible mediante PATCH /perfiles/{perfil_id} para su propietario. No se ejecutó en la revisión histórica.
+- Consultar las valoraciones está disponible mediante GET /perfiles/{perfil_id}/valoraciones para usuarios autenticados. No se ejecutó en la revisión histórica.
 - Operaciones del administrador dentro del recorrido (pendiente de definición del equipo).
 
 La desactivación administrativa de usuarios (`PATCH /usuarios/{usuario_id}/desactivar`, rol `administrador`) ya está integrada en `main` (PR #31), después de la ejecución manual. No forma parte del recorrido de este guion y no se ejecutó con él.

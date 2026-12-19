@@ -1,16 +1,17 @@
 """Prueba E2E del flujo completo con tokens reales (tarea 5.2, Roadmap 5.4).
 
 Recorre de punta a punta, con JWT reales y sin ``client_as``, la secuencia del
-Roadmap: registro, login, perfil, servicio, búsqueda, solicitud, presupuesto,
-aceptación, finalización y valoración, con participación de cliente,
-profesional y administrador.
+Roadmap: registro, login, perfil (creación y edición), servicio, búsqueda,
+solicitud, presupuesto, aceptación, finalización, valoración y consulta de
+valoraciones, con participación de cliente, profesional y administrador.
 
 Las expectativas se derivan de contratos aprobados:
 
 - ``docs/contratos-seguridad.md``: RF-01 (registro/login), roles, 401/403/409
   y la matriz de autorización (incluida RF-09).
-- ``docs/contratos-modulos.md``: RF-04 (servicios), RF-05 (búsqueda),
-  RF-06 (solicitud), RF-07 (presupuesto) y RF-08 (transiciones).
+- ``docs/contratos-modulos.md``: RF-03 (edición de perfil), RF-04 (servicios),
+  RF-05 (búsqueda y consulta de valoraciones), RF-06 (solicitud), RF-07
+  (presupuesto) y RF-08 (transiciones).
 - ``AGENTS.md`` §7: estados de ``Solicitud``.
 
 Decisiones y limitaciones registradas por la guía 5.2:
@@ -27,9 +28,11 @@ Decisiones y limitaciones registradas por la guía 5.2:
   ``PATCH /servicios/{id}/desactivar`` (contrato aprobado en
   ``docs/contratos-modulos.md``); queda pendiente de ratificación del líder
   técnico, según la guía 5.2.
-- Pasos BLOQUEADOS por falta de ruta o contrato aprobado, no ejecutados ni
-  sustituidos con mocks: edición de perfil profesional (RF-03) y consulta de
-  valoraciones de profesionales (RF-05).
+- Los pasos de edición de perfil (RF-03) y de consulta de valoraciones de
+  profesionales (RF-05) estaban marcados como bloqueados en la versión
+  original de esta prueba; la incorporación de ``PATCH /perfiles/{perfil_id}``
+  y ``GET /perfiles/{perfil_id}/valoraciones`` con contrato e implementación
+  permite ejecutarlos aquí.
 
 Todos los datos viven en la transacción de ``db_session`` y se revierten al
 terminar; los usuarios usan emails únicos por ejecución y el limiter de
@@ -50,7 +53,7 @@ from sqlalchemy.orm import Session
 
 from app.core.rate_limit import limiter
 from app.core.security import decode_access_token, hash_password
-from app.models import Categoria, Servicio, Solicitud, Usuario
+from app.models import Categoria, PerfilProfesional, Servicio, Solicitud, Usuario
 
 PASSWORD = "secreto123"
 # Contraseña de prueba usada solo dentro de la transacción revertida.
@@ -167,6 +170,40 @@ def test_e2e_flujo_completo_con_tokens_reales(
     assert cuerpo_perfil["nombre"] == "Profesional E2E"
     assert cuerpo_perfil["localidad"] == LOCALIDAD
     assert_sin_secretos(cuerpo_perfil)
+
+    # --- Edición del perfil propio (RF-03) ---
+    perfil_id = cuerpo_perfil["id"]
+    edicion = client_with_db.patch(
+        f"/perfiles/{perfil_id}",
+        json={"nombre": "Profesional E2E Editado", "telefono": "3764000000"},
+        headers=con_token(token_profesional),
+    )
+    assert edicion.status_code == 200
+    cuerpo_edicion = edicion.json()
+    assert cuerpo_edicion["id"] == perfil_id
+    assert cuerpo_edicion["nombre"] == "Profesional E2E Editado"
+    assert cuerpo_edicion["telefono"] == "3764000000"
+    # Los campos omitidos conservan su valor.
+    assert cuerpo_edicion["localidad"] == LOCALIDAD
+    assert cuerpo_edicion["presentacion"] == "Servicio de prueba del recorrido E2E"
+    assert_sin_secretos(cuerpo_edicion)
+
+    # Un perfil inexistente responde 404 con el mismo detalle que uno ajeno.
+    perfil_inexistente = client_with_db.patch(
+        "/perfiles/999999999",
+        json={"nombre": "Otro nombre"},
+        headers=con_token(token_profesional),
+    )
+    assert perfil_inexistente.status_code == 404
+    assert perfil_inexistente.json() == {"detail": "Perfil no encontrado"}
+
+    # Un perfil recién creado todavía no tiene valoraciones (RF-05).
+    valoraciones_vacias = client_with_db.get(
+        f"/perfiles/{perfil_id}/valoraciones",
+        headers=con_token(token_profesional),
+    )
+    assert valoraciones_vacias.status_code == 200
+    assert valoraciones_vacias.json() == []
 
     # --- Publicación del servicio (RF-04) ---
     servicio = client_with_db.post(
@@ -315,6 +352,32 @@ def test_e2e_flujo_completo_con_tokens_reales(
     assert valoracion_repetida.status_code == 409
     assert valoracion_repetida.json() == {"detail": "La solicitud ya fue valorada"}
 
+    # --- Consulta de valoraciones del profesional (RF-05) ---
+    sin_token_valoraciones = client_with_db.get(f"/perfiles/{perfil_id}/valoraciones")
+    assert sin_token_valoraciones.status_code == 401
+    assert sin_token_valoraciones.headers["www-authenticate"] == "Bearer"
+
+    valoraciones = client_with_db.get(
+        f"/perfiles/{perfil_id}/valoraciones",
+        headers=con_token(token_cliente),
+    )
+    assert valoraciones.status_code == 200
+    lista_valoraciones = valoraciones.json()
+    assert isinstance(lista_valoraciones, list)
+    assert len(lista_valoraciones) == 1
+    assert lista_valoraciones[0]["puntaje"] == 5
+    assert lista_valoraciones[0]["comentario"] == "Trabajo impecable"
+    assert lista_valoraciones[0]["fecha"] is not None
+    # Solo expone puntaje, comentario y fecha; sin identificadores internos.
+    assert set(lista_valoraciones[0]) == {"puntaje", "comentario", "fecha"}
+
+    valoraciones_inexistente = client_with_db.get(
+        "/perfiles/999999999/valoraciones",
+        headers=con_token(token_cliente),
+    )
+    assert valoraciones_inexistente.status_code == 404
+    assert valoraciones_inexistente.json() == {"detail": "Perfil no encontrado"}
+
     # --- Administrador: identidad de la migración, login real (RF-01) ---
     administrador = db_session.scalars(
         select(Usuario).where(Usuario.rol == "administrador")
@@ -367,3 +430,8 @@ def test_e2e_flujo_completo_con_tokens_reales(
     servicio_db = db_session.get(Servicio, servicio_id)
     assert servicio_db is not None
     assert servicio_db.activo is False
+
+    perfil_db = db_session.get(PerfilProfesional, perfil_id)
+    assert perfil_db is not None
+    assert perfil_db.nombre == "Profesional E2E Editado"
+    assert perfil_db.telefono == "3764000000"

@@ -144,7 +144,7 @@ Ante cualquier otro `ERROR`, el mensaje indica el paso, la ruta, el código reci
 
 ## 10. Reconstrucción desde un entorno limpio
 
-Solo en un entorno de demostración: `docker compose down -v` borra el volumen de la base y todos sus datos.
+> **Advertencia: `docker compose down -v` es destructivo.** Ejecutarlo solo en un entorno de demostración descartable. La opción `-v` elimina los volúmenes de Docker Compose del proyecto, incluido el de PostgreSQL, y con ellos todos los datos persistidos: usuarios, perfiles, servicios, solicitudes y valoraciones. No se puede deshacer. No usarlo en un entorno con datos que haya que conservar ni sobre la base de pruebas.
 
 ```bash
 docker compose down -v

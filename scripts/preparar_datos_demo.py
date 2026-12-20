@@ -40,6 +40,7 @@ import sys
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -76,13 +77,46 @@ def leer_configuracion() -> Configuracion:
             "Configuración",
             "definí OFIXIA_DEMO_PASSWORD con 8 caracteres o más",
         )
-    url_base = os.environ.get("OFIXIA_DEMO_BASE_URL", URL_BASE_POR_DEFECTO)
+    url_base = validar_url_base(
+        os.environ.get("OFIXIA_DEMO_BASE_URL", URL_BASE_POR_DEFECTO)
+    )
     categoria = os.environ.get("OFIXIA_DEMO_CATEGORIA", CATEGORIA_POR_DEFECTO)
     return Configuracion(
-        url_base=url_base.rstrip("/"),
+        url_base=url_base,
         password=password,
         categoria=categoria.strip(),
     )
+
+
+def validar_url_base(valor: str) -> str:
+    """Comprueba que la URL base sea http(s) con host, sin credenciales.
+
+    Se valida antes de construir el cliente HTTP para que una configuración
+    inválida dé un mensaje claro en vez de un error de conexión confuso.
+    """
+    url = valor.strip()
+    motivo = (
+        "OFIXIA_DEMO_BASE_URL no es válida: usá una URL http o https con host, "
+        "por ejemplo http://localhost:8000"
+    )
+    try:
+        partes = urlsplit(url)
+        _ = partes.port  # un puerto no numérico o fuera de rango lanza ValueError
+    except ValueError:
+        raise PasoFallido("Configuración", motivo) from None
+    if partes.username or partes.password:
+        raise PasoFallido(
+            "Configuración",
+            "OFIXIA_DEMO_BASE_URL no debe incluir usuario ni contraseña",
+        )
+    if partes.scheme not in ("http", "https") or not partes.hostname:
+        raise PasoFallido("Configuración", motivo)
+    if partes.query or partes.fragment:
+        raise PasoFallido(
+            "Configuración",
+            "OFIXIA_DEMO_BASE_URL no debe incluir parámetros (?) ni fragmentos (#)",
+        )
+    return url.rstrip("/")
 
 
 def detalle_error(response: httpx.Response) -> str:
@@ -143,7 +177,14 @@ class ClienteDemo:
                 f"{metodo} {ruta} respondió {response.status_code} "
                 f"(se esperaba {esperado}): {detalle_error(response)}",
             )
-        return response.json()
+        try:
+            return response.json()
+        except ValueError:
+            raise PasoFallido(
+                paso,
+                f"{metodo} {ruta} respondió {response.status_code} "
+                "sin un cuerpo JSON válido",
+            ) from None
 
 
 def comprobar(paso: str, condicion: bool, motivo: str) -> None:
